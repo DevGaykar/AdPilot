@@ -15,3 +15,10 @@ Recent spend is excluded from eligibility. Any recorded conversion prevents a fl
 Confirm tracking and relevance before excluding anything. No account changes are made.
 Reported search spend may omit queries. Use campaign reports separately for budget totals.
 Next milestone is a FastAPI upload endpoint and a review screen with business context.
+
+## FastAPI
+Run uv run uvicorn main:app --reload and visit http://127.0.0.1:8000/docs
+Run uv run python -m unittest to test both CLI and API.
+GET /health checks availability. GET /api/v1/demo returns the shoe store audit.
+POST /api/v1/analyze?as_of=2026-12-19&target=300&lag=7 accepts a multipart
+field named file (normalized UTF-8 CSV, up to 2 MB). Results cover visible terms only.
