@@ -1,0 +1,9 @@
+day,campaign,keyword,search_term,impressions,clicks,cost_inr,conversions
+2026-12-01,Running,running shoes,buy running shoes,1500,100,2000,10
+2026-12-02,Running,running shoes,running shoe repair,500,15,300,0
+2026-12-05,Running,running shoes,running shoe repair,600,20,400,0
+2026-12-06,Running,running shoes,blue running shoes,120,3,60,0
+2026-12-17,Running,running shoes,trail running shoes,750,32,800,0
+2026-12-03,Casual,sneakers,white sneakers,2000,120,2400,8
+2026-12-04,Casual,sneakers,free sneakers giveaway,900,30,600,0
+2026-12-07,Casual,sneakers,sneakers for men,1400,80,1600,5
