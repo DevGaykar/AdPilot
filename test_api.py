@@ -9,6 +9,13 @@ sample = Path(__file__).with_name("demo.csv").read_bytes()
 
 
 class ApiTest(unittest.TestCase):
+    def test_dashboard(self):
+        self.assertIn('/static/app.js', client.get('/').text)
+        for asset in ('app.js', 'style.css'):
+            self.assertEqual(client.get('/static/' + asset).status_code, 200)
+        self.assertEqual(client.get('/samples/terms').content, sample)
+        self.assertEqual(client.get('/samples/main.py').status_code, 404)
+
     def test_health(self):
         self.assertEqual(client.get("/health").json(), {"status": "ok"})
 
@@ -37,6 +44,10 @@ class CampaignTest(unittest.TestCase):
 
     def test_weighted_metrics(self):
         result = self.upload(self.sample).json()
+        self.assertEqual([day["day"] for day in result["daily"]],
+                         ["2026-12-17", "2026-12-18", "2026-12-19"])
+        self.assertEqual(float(result["daily"][1]["cost_inr"]), 2600)
+        self.assertIsNone(result["daily"][2]["roas"])
         self.assertEqual(result, client.get("/api/v1/campaigns/demo").json())
         running, brand, new = result["campaigns"]
         self.assertEqual(running["campaign"], "Running Shoes")

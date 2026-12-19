@@ -20,6 +20,7 @@ def metrics(values):
 
 def performance(rows, as_of, lag=0):
     groups = {}
+    daily = {}
     seen = set()
     totals = [0] * 5
     for line, row in enumerate(rows, 2):
@@ -39,11 +40,14 @@ def performance(rows, as_of, lag=0):
         if (as_of - day).days < lag:
             continue
         group = groups.setdefault(name, [0] * 5)
+        bucket = daily.setdefault(day, [0] * 5)
         for i, value in enumerate([impressions, clicks, *amounts]):
             group[i] += value
+            bucket[i] += value
             totals[i] += value
     if not seen:
         raise ValueError("No campaign data")
     ordered = sorted(groups, key=lambda name: (-groups[name][2], name))
     return {"totals": metrics(totals),
+            "daily": [dict(day=day, **metrics(daily[day])) for day in sorted(daily)],
             "campaigns": [dict(campaign=name, **metrics(groups[name])) for name in ordered]}

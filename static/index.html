@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AdPilot · Search performance</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#overview"
+          ><svg width="35" height="35" viewBox="0 0 36 36">
+            <rect width="36" height="36" rx="10" fill="#08795c" />
+            <path fill="#fff" d="M6 18 29 7 19 30l-3-9 8-9-10 7z" /></svg
+          >AdPilot</a
+        >
+        <nav>
+          <a href="#overview" data-icon="grid">Overview</a
+          ><a href="#campaigns" data-icon="bars">Campaigns</a
+          ><a href="#terms" data-icon="search">Search terms</a
+          ><a href="#insights" data-icon="spark">AI insights</a>
+        </nav>
+        <button
+          id="settings"
+          aria-label="Report settings"
+          data-icon="settings"
+        ></button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="row intro">
+        <div>
+          <div class="row title">
+            <h1></h1>
+            <span id="source"></span>
+          </div>
+          <p id="subtitle"></p>
+        </div>
+        <div class="row tools">
+          <button id="date" data-icon="calendar"></button>
+          <button class="primary" id="upload" data-icon="upload">
+            Upload CSV
+          </button>
+        </div>
+      </div>
+      <div id="status" role="status"></div>
+      <div id="content"></div>
+      <footer>
+        AdPilot &nbsp; / &nbsp; Search advertising analytics
+        <a href="/docs">API docs ↗</a>
+      </footer>
+    </main>
+    <dialog>
+      <form id="form">
+        <div class="row">
+          <h2 id="dialogTitle"></h2>
+          <button type="button" id="close" aria-label="Close">×</button>
+        </div>
+        <label
+          >Report type<select id="kind">
+            <option value="campaigns">Campaign performance</option>
+            <option value="terms">Search terms</option>
+          </select></label
+        >
+        <div id="picker">
+          <label
+            >UTF-8 CSV · up to 2 MB<input
+              type="file"
+              id="file"
+              accept=".csv" /></label
+          ><a id="sample">Download example CSV ↓</a>
+        </div>
+        <label>Report cutoff<input id="cutoff" type="date" required /></label>
+        <p>Include all rows through this date. Later rows will be rejected.</p>
+        <div class="row">
+          <label
+            >Target CPA (₹)<input
+              id="target"
+              type="number"
+              min=".01"
+              max="100000000"
+              step=".01"
+              required
+          /></label>
+          <label
+            >Conversion lag (days)<input
+              id="lag"
+              type="number"
+              min="0"
+              max="365"
+              required
+          /></label>
+        </div>
+        <p id="error" role="alert"></p>
+        <div class="row">
+          <button type="button" id="reset">Restore demo</button
+          ><button id="submit" class="primary">Apply</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

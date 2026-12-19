@@ -5,6 +5,8 @@ from decimal import Decimal
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from audit import audit
 from campaigns import performance
@@ -12,6 +14,21 @@ from insights import recommend
 
 app = FastAPI(title="AdPilot")
 LIMIT = 2_000_000
+ROOT = Path(__file__).resolve().parent
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    return FileResponse(ROOT / "static" / "index.html")
+
+
+@app.get("/samples/{kind}")
+def sample_csv(kind: str):
+    samples = {"terms": "demo.csv", "campaigns": "campaign_demo.csv"}
+    if kind not in samples:
+        raise HTTPException(404)
+    return FileResponse(ROOT / samples[kind], filename=samples[kind])
 
 
 def parse_csv(raw, required, aggregate, *args):

@@ -1,4 +1,31 @@
-# AdPilot | Search spend review
+# AdPilot | Interactive search advertising dashboard
+
+Run `uv run uvicorn main:app --reload` and open [AdPilot](http://127.0.0.1:8000/).
+The dashboard runs locally with no frontend build or API key required.
+
+### Demo walkthrough
+
+1. In **Overview**, switch the daily trend from spend to ROAS. Hover or touch
+   a point to inspect the reported date. Only days present in the CSV are plotted.
+2. Open **Campaigns** and search for Brand. The dashboard starts with a synthetic
+   14-day export covering four campaigns. The smaller API example is available
+   from **Upload CSV**.
+3. In **Search terms**, inspect the separate shoe store sample and its INR 1,300
+   of eligible spend to review. The two sample exports are independent.
+4. Open **AI insights** for local recommendations. Use **Generate AI insights**
+   only if you want to send aggregate metrics to OpenAI. See setup below.
+
+Use **Upload CSV** to replace either report. Adjust its cutoff, target and lag
+in report settings. The cutoff validates the export and determines conversion
+age. Overview includes recent rows while insights use mature rows only.
+Files stay in tab memory and are posted to the local API for analysis.
+Reload to clear both reports or choose **Restore demo** for one report.
+
+Run `uv run python -m unittest` for backend tests. On a machine with Microsoft
+Edge, run `uv run --with playwright python check_dashboard.py` for the browser
+workflow. It starts a temporary local server with the API key unset.
+
+## Search term CLI
 Built with Codex. Use Python 3.11+ and uv. The audit CLI uses only the standard library.
 
 Run python audit.py for the synthetic shoe store. Run python -m unittest for tests.
