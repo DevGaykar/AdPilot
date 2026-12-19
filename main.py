@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Query, UploadFile
 
 from audit import audit
 from campaigns import performance
+from insights import recommend
 
 app = FastAPI(title="AdPilot")
 LIMIT = 2_000_000
@@ -74,3 +75,12 @@ def campaign_demo():
 def campaigns(file: UploadFile, as_of: date):
     """Upload daily campaign totals with conversion value in INR."""
     return parse_csv(read_upload(file), CAMPAIGN_FIELDS, performance, as_of)
+
+
+@app.post("/api/v1/campaigns/insights")
+def campaign_insights(file: UploadFile, as_of: date,
+                      target: Decimal = Query(Decimal(300), gt=0, le=100000000, decimal_places=2),
+                      lag: int = Query(7, ge=0, le=365), use_ai: bool = False):
+    """Review mature campaigns. Opt in to send unnamed aggregate metrics to OpenAI."""
+    report = parse_csv(read_upload(file), CAMPAIGN_FIELDS, performance, as_of, lag)
+    return recommend(report["campaigns"], target, lag, use_ai)

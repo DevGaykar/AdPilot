@@ -40,3 +40,39 @@ inputs. CTR and conversion rate are percentages of impressions and clicks,
 respectively. CPC and CPA divide spend by clicks and conversions. ROAS divides
 conversion value by spend. Ratios round to two places or return null for zero
 denominators. Recent days are included, so delayed conversions may change results.
+
+## Campaign insights
+
+Run the server locally with `uv run uvicorn main:app`. Try the same campaign
+export one week later so all three campaigns have mature data.
+
+```powershell
+curl.exe -F "file=@campaign_demo.csv" "http://127.0.0.1:8000/api/v1/campaigns/insights?as_of=2026-12-26&target=300&lag=7"
+```
+
+Each recommendation includes mature metrics, a signal and a local action.
+The demo flags Running Shoes for a landing page test (INR 1,000 CPA), Brand
+for a growth test (INR 125 CPA) and New Arrivals for monitoring.
+Campaigns with only recent rows are omitted. An empty review returns
+`awaiting_mature_data`. Choose a lag that covers your conversion delay.
+
+The default target is INR 300 per conversion. These are illustrative rules.
+Review starts at 20 clicks and either three conversions or twice target spend.
+Check tracking first for zero conversions. Investigate CPA over target.
+Growth tests require five conversions and CPA at or below 80% of target.
+Other qualifying campaigns are on target. Verify margins and tracking before
+acting. AdPilot never changes an ad account.
+
+### Optional OpenAI review
+
+Set `OPENAI_API_KEY` in the server environment before startup and append
+`&use_ai=true` inside the URL quotes. Override `OPENAI_MODEL` if needed
+(default `gpt-6.3-astra`). Keep keys out of files and Git. This local prototype
+has no authentication. Restrict access before enabling paid calls on a shared server.
+
+One request sends the target, signals and aggregate metrics for up to five
+highest-spend flagged campaigns, excluding names and raw rows, with storage
+disabled via `store=false`. No calls occur by default. When `ai_status` is
+`completed`, each selected item includes an `ai` hypothesis, experiment and
+success check for human review. Local actions remain available for `disabled`,
+`no_candidates`, `missing_key` and `unavailable` (provider or output failure).

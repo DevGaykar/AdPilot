@@ -18,7 +18,7 @@ def metrics(values):
                 cpa_inr=ratio(cost, conversions), roas=ratio(revenue, cost))
 
 
-def performance(rows, as_of):
+def performance(rows, as_of, lag=0):
     groups = {}
     seen = set()
     totals = [0] * 5
@@ -36,11 +36,13 @@ def performance(rows, as_of):
         except (ArithmeticError, AttributeError, TypeError, ValueError, KeyError) as exc:
             raise ValueError(f"Invalid input on row {line}") from exc
         seen.add((name, day))
+        if (as_of - day).days < lag:
+            continue
         group = groups.setdefault(name, [0] * 5)
         for i, value in enumerate([impressions, clicks, *amounts]):
             group[i] += value
             totals[i] += value
-    if not groups:
+    if not seen:
         raise ValueError("No campaign data")
     ordered = sorted(groups, key=lambda name: (-groups[name][2], name))
     return {"totals": metrics(totals),
