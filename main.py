@@ -7,22 +7,27 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query, UploadFile
 
 from audit import audit
+from campaigns import performance
 
 app = FastAPI(title="AdPilot")
 LIMIT = 2_000_000
 
 
-def report(raw, as_of, target, lag):
+def parse_csv(raw, required, aggregate, *args):
     try:
         rows = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")), strict=True)
         headers = rows.fieldnames or []
-        required = {"day", "campaign", "search_term", "clicks", "impressions", "cost_inr", "conversions"}
         if not required.issubset(headers) or len(set(headers)) != len(headers):
-            raise ValueError("Check column names against demo.csv")
-        groups = audit(rows, as_of, target, lag)
+            raise ValueError("Invalid headers")
+        return aggregate(rows, *args)
     except (ValueError, csv.Error, ArithmeticError) as exc:
         raise HTTPException(422, "Check CSV encoding, headers and numeric values" if not
                             str(exc).startswith("Invalid input on row") else str(exc)) from exc
+
+
+def report(raw, as_of, target, lag):
+    required = {"day", "campaign", "search_term", "clicks", "impressions", "cost_inr", "conversions"}
+    groups = parse_csv(raw, required, audit, as_of, target, lag)
     return {
         "reported_inr": sum(g["cost"] for g in groups.values()),
         "review_inr": sum(g["mature"] for g in groups.values() if g["action"] == "Review intent"),
@@ -45,7 +50,27 @@ def demo():
 def analyze(file: UploadFile, as_of: date,
             target: Decimal = Query(Decimal(300), gt=0, le=100000000),
             lag: int = Query(7, ge=0, le=365)):
+    return report(read_upload(file), as_of, target, lag)
+
+
+def read_upload(file):
     raw = file.file.read(LIMIT + 1)
     if len(raw) > LIMIT:
         raise HTTPException(413, "CSV exceeds 2 MB")
-    return report(raw, as_of, target, lag)
+    return raw
+
+
+CAMPAIGN_FIELDS = {"day", "campaign", "impressions", "clicks", "cost_inr",
+                   "conversions", "conversion_value_inr"}
+
+
+@app.get("/api/v1/campaigns/demo")
+def campaign_demo():
+    raw = Path(__file__).with_name("campaign_demo.csv").read_bytes()
+    return parse_csv(raw, CAMPAIGN_FIELDS, performance, date(2026, 12, 19))
+
+
+@app.post("/api/v1/campaigns")
+def campaigns(file: UploadFile, as_of: date):
+    """Upload daily campaign totals with conversion value in INR."""
+    return parse_csv(read_upload(file), CAMPAIGN_FIELDS, performance, as_of)
