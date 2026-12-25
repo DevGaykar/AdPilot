@@ -8,8 +8,12 @@ dependencies = [
     "openai>=3.74.1",
     "python-dotenv>=1.2.4",
     "python-multipart==0.0.32",
+    "reportlab>=5.2.0",
     "uvicorn==0.54.0",
 ]
 
 [dependency-groups]
-dev = ["httpx==0.28.1"]
+dev = [
+    "httpx==0.28.1",
+    "pypdf>=7.4.2",
+]

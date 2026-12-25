@@ -13,6 +13,7 @@
     <script defer src="/static/copilot.js"></script>
     <link rel="stylesheet" href="/static/actions.css" />
     <script defer src="/static/actions.js"></script>
+    <script defer src="/static/reports.js"></script>
   </head>
   <body>
     <header>
@@ -52,6 +53,7 @@
         </div>
         <div class="row tools">
           <button id="date" data-icon="calendar"></button>
+          <button id="pdf-report" data-icon="download">Export PDF</button>
           <button class="primary" id="upload" data-icon="upload">
             Upload CSV
           </button>
@@ -83,6 +85,10 @@
               id="file"
               accept=".csv" /></label
           ><a id="sample">Download example CSV ↓</a>
+          <label class="auto-export"
+            ><input type="checkbox" id="auto-pdf" />Download PDF after
+            upload</label
+          >
         </div>
         <label>Report cutoff<input id="cutoff" type="date" required /></label>
         <p>Include all rows through this date. Later rows will be rejected.</p>

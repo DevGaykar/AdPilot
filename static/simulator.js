@@ -86,6 +86,11 @@ async function simulator(c) {
         ),
         after = project(plan, amounts);
       c.activePlan = {
+        rows: plan.map((p, i) => ({
+          campaign: p.r.campaign,
+          baseline: p.base,
+          proposed: amounts[i],
+        })),
         before,
         after,
         goal,

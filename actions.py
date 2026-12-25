@@ -107,6 +107,10 @@ def plans():
 
 @router.get("/{report_id}")
 def read(report_id: int):
+    return load_plan(report_id)[0]
+
+
+def load_plan(report_id: int):
     with connect() as db:
         report = db.execute(f"SELECT {FIELDS},snapshot FROM reports WHERE id=?", (report_id,)).fetchone()
         if not report:
@@ -133,7 +137,7 @@ def read(report_id: int):
             result["health"] = round(100 * healthy / total) if total else None
         else:
             result["review_inr"] = data["review_inr"]
-        return result
+        return result, data
 
 
 @router.get("/{report_id}/snapshot")

@@ -3,6 +3,36 @@
 Run `uv run uvicorn main:app --reload` and open [AdPilot](http://127.0.0.1:8000/).
 The dashboard runs locally with no frontend build or API key required.
 
+### Automated PDF performance reports
+
+Select **Download PDF after upload** in the upload dialog to generate a report
+after a successful CSV import. The option lasts for the current tab. You can
+also download reports directly from the dashboard.
+
+| View | PDF contents |
+| --- | --- |
+| Overview, Campaigns, AI insights | All reported campaign metrics, spend bars and local recommendations based on mature days |
+| Search terms | Flagged spend, query breakdown and review criteria |
+| Budget Lab | Current slider positions, limits, allocations and baseline versus scenario estimates |
+| Action Center | Selected saved snapshot plus decisions, saved AI reviews and recorded outcomes |
+
+Dashboard PDFs are generated in memory. They require no model calls and do not
+save a new plan. Only saved plans include saved AI commentary. Saved campaign
+snapshots contain mature days only. Reports use INR, and `n/a` marks undefined
+ratios. Review files for sensitive names, queries and instructions before sharing.
+
+For recurring exports, run either command from the project root manually or
+with a local scheduler. No schedule or email delivery is enabled automatically.
+
+```powershell
+uv run python export_reports.py --all
+uv run python export_reports.py --plan 1 --plan 2 --out output/pdf
+```
+
+Use IDs from the saved-plan selector. Each run refreshes the matching local
+files in the output folder. The default `output/pdf/` folder is ignored by Git.
+Deleting a saved plan leaves previously downloaded PDFs on disk.
+
 ### Action Center
 
 Open [Action Center](http://127.0.0.1:8000/#actions) and choose **Save plan**

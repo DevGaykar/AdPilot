@@ -9,6 +9,18 @@ from pathlib import Path
 
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
+from pypdf import PdfReader
+
+
+def check_pdf(page, selector, name, expected):
+    with page.expect_download() as download:
+        page.click(selector)
+    file = download.value
+    reader = PdfReader(file.path())
+    text = " ".join(p.extract_text() for p in reader.pages)
+    assert expected in text, text[:120]
+    if os.getenv("PDF_PREVIEWS"):
+        file.save_as(Path(os.environ["PDF_PREVIEWS"]) / f"{name}.pdf")
 
 
 def check_actions(page, live=False):
@@ -36,6 +48,7 @@ def check_actions(page, live=False):
     expect(page.locator("#export-plan")).to_be_visible()
     page.reload()
     expect(page.locator("#task-details .badge")).to_have_text("Approved")
+    check_pdf(page, "#plan-pdf", "saved", "Inspect intent before testing bids")
     with page.expect_download() as download:
         page.click("#export-plan")
     assert "Inspect intent" in download.value.path().read_text(encoding="utf-8-sig")
@@ -53,6 +66,7 @@ def check_actions(page, live=False):
     page.click("#save-plan")
     expect(page.locator(".task")).to_have_count(2)
     expect(page.locator("#task-details")).to_contain_text("exact-match")
+    check_pdf(page, "#plan-pdf", "terms-plan", "Review negative keyword")
     page.set_viewport_size({"width": 375, "height": 812})
     page.click('[data-event="reject"]')
     page.click("#decision .primary")
@@ -82,6 +96,7 @@ def check(port, live=False):
             return
         if not live:
             check_actions(page)
+            check_pdf(page, "#pdf-report", "overview", "47,727")
         page.click("#ask")
         expect(page.locator("#ai-label")).to_contain_text("Gemini")
 
@@ -150,13 +165,15 @@ def check(port, live=False):
         expect(page.locator("tbody tr:visible")).to_have_count(1)
         page.click('a[href="#terms"]')
         expect(page.locator(".table h2")).to_contain_text("1,300")
+        check_pdf(page, "#pdf-report", "terms", "1,300")
         page.click("#upload")
         page.set_input_files("#file", "campaign_demo.csv")
         page.click("#submit")
         expect(page.locator("#error")).to_contain_text("Check CSV")
         page.set_input_files("#file", "demo.csv")
         page.fill("#cutoff", "2026-12-19")
-        page.click("#submit")
+        page.check("#auto-pdf")
+        check_pdf(page, "#submit", "auto-terms", "running shoe repair")
         expect(page.locator("#source")).to_have_text("demo.csv")
         page.click("#ask")
         expect(page.locator("#messages article")).to_have_count(0)
@@ -167,8 +184,10 @@ def check(port, live=False):
         page.click("#upload")
         page.set_input_files("#file", "campaign_demo.csv")
         page.fill("#cutoff", "2026-12-26")
+        page.uncheck("#auto-pdf")
         page.click("#submit")
         expect(page.locator(".reviews section")).to_have_count(3)
+        check_pdf(page, "#pdf-report", "upload", "Running Shoes")
         page.click("#settings")
         page.click("#reset")
         expect(page.locator(".reviews section")).to_have_count(4)
@@ -183,6 +202,7 @@ def check(port, live=False):
         slider = page.locator(".allocation input:enabled").first
         slider.press("End")
         pinned = slider.input_value()
+        check_pdf(page, "#pdf-report", "budget", f"{int(pinned):,}")
         page.click("#ask")
         ask("Explain my current plan", "Your ₹50,000 plan shifts")
         page.locator("#messages article button").last.click()
@@ -225,6 +245,8 @@ def check(port, live=False):
             expect(page.locator(".allocation")).to_have_count(4)
             assert page.locator("#explain").is_visible() == (provider == "openai")
         assert not errors, errors
+        page.context.close()
+        print("Dashboard workflows and PDF downloads passed.", flush=True)
         browser.close()
 
 

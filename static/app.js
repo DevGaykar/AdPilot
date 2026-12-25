@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const paths = {
+  download: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
   check: "M9 6h12M9 17h12M2 5l2 2 3-4M2 16l2 2 3-4",
   grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   bars: "M4 20V10h3v10z M11 20V4h3v16z M18 20V8h3v12z",
@@ -197,6 +198,8 @@ async function apply(reset) {
           },
     );
     dialog.close();
+    if (!reset && uploading && $("auto-pdf").checked)
+      downloadReport(kind, false);
     if (page === "actions") actionSource = kind;
     if (kind !== currentKind())
       location.hash = kind === "terms" ? "terms" : "overview";
@@ -449,6 +452,10 @@ function render() {
   const c = state[currentKind()];
   if (!c) return;
   $("ask").disabled = false;
+  $("pdf-report").hidden = page === "actions";
+  $("pdf-report").textContent =
+    page === "budget" ? "Scenario PDF" : "Export PDF";
+  $("pdf-report").insertAdjacentHTML("afterbegin", icon("download"));
   $("source").hidden = $("date").hidden = page === "actions";
   document
     .querySelectorAll("nav a")

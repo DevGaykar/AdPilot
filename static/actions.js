@@ -24,7 +24,7 @@ async function actionCenter() {
  <p id="plan-error" role="alert"></p><p id="plan-progress" role="status"></p>
  <section id="workspace" hidden>
  <div class="row plan-head"><select id="saved-plans" aria-label="Saved plans"></select>
- <div class="row"><a id="export-plan" download>Export approved ↓</a><button id="delete-plan">Delete plan</button></div></div>
+ <div class="row"><a id="plan-pdf" download>Download PDF ↓</a><a id="export-plan" download>Export approved ↓</a><button id="delete-plan">Delete plan</button></div></div>
  <p id="plan-meta"></p>
  <details id="snapshot"><summary>View saved report</summary><div class="scroll" id="snapshot-data"></div></details>
  <div id="plan-stats"></div>
@@ -163,6 +163,7 @@ async function actionCenter() {
       ["approved", "implemented", "measured"].includes(t.status),
     );
     el("export-plan").href = api + "/" + plan.id + "/export";
+    el("plan-pdf").href = "/api/v1/reports/plans/" + plan.id;
     el("export-plan").hidden = !approved.length;
     el("plan-meta").textContent =
       `${plan.kind === "terms" ? "Search terms" : "Campaigns"} · Cutoff ${plan.cutoff} · ${plan.lag}-day lag · Target CPA ${money(plan.target)} · Saved ${plan.created} UTC`;

@@ -121,6 +121,19 @@ button:disabled {
   flex-wrap: wrap;
   gap: 16px;
 }
+.tools {
+  flex-wrap: wrap;
+}
+.auto-export {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#auto-pdf {
+  margin: 0;
+  width: auto;
+  accent-color: var(--green);
+}
 h1,
 h2,
 h3,
