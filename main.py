@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 import actions
+import google_ads
 import reports
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
@@ -22,6 +23,7 @@ from agent import Findings, Turn, run_agent, usage
 
 app = FastAPI(title="AdPilot")
 app.include_router(actions.router)
+app.include_router(google_ads.router)
 
 
 @app.get("/api/v1/provider")

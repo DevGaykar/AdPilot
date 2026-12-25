@@ -3,6 +3,57 @@
 Run `uv run uvicorn main:app --reload` and open [AdPilot](http://127.0.0.1:8000/).
 The dashboard runs locally with no frontend build or API key required.
 
+### Google Ads import
+
+Open **Google Ads → Try sample data**, choose a reporting period and select
+**Import sample reports**. This uses a synthetic advertiser without contacting
+Google. Try Budget Lab, inspect the flagged searches, then download a PDF.
+
+For a real account, AdPilot reads Search campaign totals and visible queries
+for one configured INR advertiser. Run it on localhost. It has no user login.
+Anyone with access to the local instance can read the configured reports.
+
+1. Obtain a [Google Ads developer token](https://developers.google.com/google-ads/api/docs/api-policy/developer-token)
+   with the access level required for your advertiser. A test-only token
+   does not grant production access.
+2. [Enable the Google Ads API](https://developers.google.com/google-ads/api/docs/oauth/cloud-project)
+   and create a Desktop OAuth client. Configure consent and add your Google
+   identity as a test user if your app requires it.
+3. If you already have a local `.env`, append the Google Ads block from
+   `.env.example` without overwriting your AI settings. Otherwise copy the
+   example to `.env`. Set `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`,
+   `GOOGLE_ADS_DEVELOPER_TOKEN` and the advertiser's 10-digit
+   `GOOGLE_ADS_CUSTOMER_ID`. For access via a manager, also set
+   `GOOGLE_ADS_LOGIN_CUSTOMER_ID` to the manager ID.
+4. Run `uv run python connect_ads.py` and approve the browser consent flow.
+   The helper saves the refresh token in your local plaintext `.env`. You can
+   instead supply an existing `GOOGLE_ADS_REFRESH_TOKEN`. Shell variables
+   take precedence. Check access with `uv run python connect_ads.py --verify`.
+5. Restart the server. Choose **Google Ads → My account → Verify connection**.
+   Confirm the advertiser, choose 1–90 days and select **Import reports**.
+
+The [Google Ads OAuth scope](https://developers.google.com/google-ads/api/rest/auth)
+is broad. Use an account with read-only Ads access where possible. AdPilot
+only issues reporting queries through [Google Ads Search](https://developers.google.com/google-ads/api/rest/common/search).
+It does not send mutations, automatically refresh data or save credentials in
+the browser. Revoke access in your Google account and remove the local token
+to disconnect. Keep the API keys and refresh token out of Git.
+
+**Report semantics**
+
+- Date presets exclude today in the advertiser's timezone. The conversion
+  lag runs from the account's current day, even for historical imports.
+- Spend is converted from micros. Fractional conversions and conversion
+  values are rounded to six decimal places. Check that conversion values
+  represent revenue in INR before interpreting ROAS. Campaign IDs distinguish
+  identically named campaigns.
+- The [search term view](https://developers.google.com/google-ads/api/fields/latest/search_term_view)
+  can omit queries. An empty result clears the previous terms. Totals come
+  from the campaign report. Both imports must finish before replacing data.
+- Each normalized report has a 2 MB limit. Shorten the range if necessary.
+  Imports stay in tab memory unless saved in Action Center or downloaded.
+  The import itself never sends metrics to an AI provider.
+
 ### Automated PDF performance reports
 
 Select **Download PDF after upload** in the upload dialog to generate a report

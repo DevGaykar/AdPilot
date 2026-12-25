@@ -192,6 +192,7 @@ async function apply(reset) {
         : {
             file,
             demo: !uploading && old.demo,
+            ads: uploading ? undefined : old.ads,
             as_of: $("cutoff").value,
             target: $("target").value,
             lag: $("lag").value,
@@ -452,7 +453,9 @@ function render() {
   const c = state[currentKind()];
   if (!c) return;
   $("ask").disabled = false;
-  $("pdf-report").hidden = page === "actions";
+  $("ads-open").disabled = false;
+  showAdsSource(c);
+  $("pdf-report").hidden = page === "actions" || !!c.empty;
   $("pdf-report").textContent =
     page === "budget" ? "Scenario PDF" : "Export PDF";
   $("pdf-report").insertAdjacentHTML("afterbegin", icon("download"));
@@ -466,7 +469,13 @@ function render() {
     (["terms", "insights"].includes(page)
       ? ` Target ${money(c.target)} · ${c.lag}-day lag.`
       : "");
-  $("source").textContent = c.demo ? "Demo data" : c.file.name;
+  $("source").textContent = c.demo
+    ? "Demo data"
+    : c.ads
+      ? c.ads.sample
+        ? "Sample Ads"
+        : "Google Ads"
+      : c.file.name;
   $("date").innerHTML =
     icon("calendar") +
     "As of " +
@@ -478,7 +487,9 @@ function render() {
       : page === "campaigns"
         ? campaigns(data, false)
         : page === "terms"
-          ? terms(data)
+          ? c.empty
+            ? '<div class="card">Google returned no visible search terms for this period. Choose a longer period or upload a search term CSV.</div>'
+            : terms(data)
           : '<div id="review"></div>';
   if (page === "insights") insights(c);
   if (page === "budget") simulator(c);

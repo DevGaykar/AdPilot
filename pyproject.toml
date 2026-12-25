@@ -4,16 +4,18 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi==0.141.1",
+    "google-auth-oauthlib>=1.6.0",
     "google-genai>=3.12.0",
+    "httpx==0.28.1",
     "openai>=3.74.1",
     "python-dotenv>=1.2.4",
     "python-multipart==0.0.32",
     "reportlab>=5.2.0",
+    "tzdata>=2026.6",
     "uvicorn==0.54.0",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx==0.28.1",
     "pypdf>=7.4.2",
 ]

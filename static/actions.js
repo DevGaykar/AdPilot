@@ -124,6 +124,10 @@ async function actionCenter() {
   el("saved-plans").onchange = (e) => run(() => openPlan(e.target.value));
   el("save-plan").onclick = () =>
     run(async () => {
+      if (state[kind].empty)
+        throw Error(
+          "No visible search terms to save. Select campaigns or import another period.",
+        );
       const c = state[kind],
         form = new FormData();
       form.append(

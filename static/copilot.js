@@ -76,7 +76,13 @@ function classifyQuestion(q, prev, named) {
 }
 const campaignNames = (q, rows) =>
   rows
-    .filter((r) => q.includes(r.campaign.toLowerCase()))
+    .filter((r) => {
+      const name = r.campaign.toLowerCase();
+      if (q.includes(name)) return true;
+      if (!state.campaigns.ads) return false;
+      const plain = name.replace(/ \[\d+\]$/, "").trim();
+      return plain && q.includes(plain) && !q.includes(plain + " [");
+    })
     .sort((a, b) => b.campaign.length - a.campaign.length)
     .filter(
       (r, i, a) =>
@@ -141,6 +147,13 @@ async function answerQuestion(q, query, prev, names) {
     };
   }
   if (topic === "audit") {
+    if (t.empty)
+      return {
+        ...result,
+        source: t,
+        link: "terms",
+        text: "Google returned no visible search terms. Try another period before assessing search spend.",
+      };
     const flags = t.data.terms
       .filter((r) => r.action === "Review intent")
       .sort((a, b) => b.mature - a.mature);

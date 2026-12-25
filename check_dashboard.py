@@ -81,6 +81,63 @@ def check_actions(page, live=False):
     page.click('nav a[href="#overview"]')
 
 
+def check_ads(page):
+    page.click("#ads-open")
+    expect(page.locator("#ads-info")).to_contain_text("GOOGLE_ADS_CUSTOMER_ID")
+    page.click("#ads-sample")
+    page.select_option("#ads-period", "14")
+    page.click("#ads-submit")
+    expect(page.locator("#ads-source")).to_contain_text("42 campaign rows")
+    expect(page.locator("tbody tr")).to_have_count(3)
+    expect(page.locator("tbody")).to_contain_text("Road running [101]")
+    page.click("#ask")
+    page.fill("#question", "What is the CPA for Road running?")
+    page.click("#send")
+    expect(page.locator("#messages article").last).to_contain_text("Road running [101]")
+    page.click("#close-chat")
+    if os.getenv("ADS_SCREENSHOT"):
+        page.screenshot(path=os.environ["ADS_SCREENSHOT"])
+    check_pdf(page, "#pdf-report", "google-ads", "Road running")
+    page.click('nav a[href="#terms"]')
+    expect(page.locator("tbody")).to_contain_text("free running guide")
+    page.click('nav a[href="#budget"]')
+    expect(page.locator(".allocation")).to_have_count(3)
+    page.click("#ads-open")
+    page.fill("#ads-start", "2001-01-01")
+    page.click("#ads-submit")
+    expect(page.locator("#ads-error")).to_contain_text("90 days")
+    page.select_option("#ads-period", "30")
+    page.route("**/google-ads/import", lambda route: route.fulfill(
+        status=429, json={"detail": "Quota reached"}))
+    page.click("#ads-submit")
+    expect(page.locator("#ads-error")).to_have_text("Quota reached")
+    page.click("#ads-close")
+    expect(page.locator("#ads-source")).to_contain_text("42 campaign rows")
+    page.unroute("**/google-ads/import")
+    page.route("**/google-ads/status", lambda route: route.fulfill(json={"missing": []}))
+    page.route("**/google-ads/verify", lambda route: route.fulfill(json={
+        "today": "2026-12-21", "last4": "1234", "name": "Example", "timezone": "Asia/Kolkata"}))
+    page.click("#ads-open")
+    page.click("#ads-live")
+    page.click("#ads-verify")
+    expect(page.locator("#ads-info")).to_contain_text("Example")
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.locator("#ads").evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.route("**/google-ads/import", lambda route: route.fulfill(json={
+        "today": "2026-12-21", "last4": "1234", "name": "Example", "timezone": "Asia/Kolkata",
+        "campaigns": {"csv": Path("campaign_demo.csv").read_text(), "count": 4},
+        "terms": {"csv": "", "count": 0}}))
+    page.click("#ads-submit")
+    expect(page.locator("#ads-source")).to_contain_text("Example")
+    page.click('nav a[href="#terms"]')
+    expect(page.locator("#content")).to_contain_text("no visible search terms")
+    expect(page.locator("#pdf-report")).to_be_hidden()
+    page.set_viewport_size({"width": 1360, "height": 950})
+    page.goto(page.url.split("#")[0]+"#overview")
+    page.reload()
+    expect(page.locator(".kpi")).to_have_count(4)
+
+
 def check(port, live=False):
     with sync_playwright() as runtime:
         browser = runtime.chromium.launch(channel="msedge")
@@ -95,6 +152,7 @@ def check(port, live=False):
             browser.close()
             return
         if not live:
+            check_ads(page)
             check_actions(page)
             check_pdf(page, "#pdf-report", "overview", "47,727")
         page.click("#ask")
@@ -251,6 +309,7 @@ def check(port, live=False):
 
 
 if __name__ == "__main__":
+    os.environ["GOOGLE_ADS_CUSTOMER_ID"] = ""
     live = "--live-gemini" in sys.argv or "--live-action" in sys.argv
     if live:
         os.environ.update(AI_PROVIDER="gemini", OPENAI_API_KEY="")
