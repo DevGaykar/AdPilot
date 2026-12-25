@@ -10,6 +10,7 @@ from copilot import Intent
 from main import app
 
 
+@patch("copilot.usage", new=lambda **kw: None)
 class CopilotTest(unittest.TestCase):
     client = TestClient(app)
     url = "/api/v1/copilot"

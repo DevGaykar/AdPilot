@@ -28,7 +28,7 @@ async function simulator(c) {
  <div id="allocation"></div></section>
  <section class="card advice"><div class="row"><h2>Plan review</h2><button id="explain">${icon("spark")} Explain with AI</button></div>
  <p id="summary"></p><p id="explanation" role="status"></p>
- <p>${aiName ? "Optional review sends unnamed metrics and budgets for up to five changes to "+aiName+". "+aiNotice : "Local mode. Cloud review is off."}</p></section></div>
+ <p>${aiName ? "Optional review sends unnamed metrics and budgets for up to five changes to " + aiName + ". " + aiNotice : "Local mode. Cloud review is off."}</p></section></div>
  <details class="card" open><summary>How estimates work</summary>
  <p>Based on ${money(total)} of mature spend across ${rows.length} campaigns, excluding the latest ${c.lag} days. Baseline divides your budget by historical spend share for a comparable period. Campaigns without mature rows are omitted.</p>
  <p>Estimated conversions and revenue equal historical outcomes × √(planned spend / historical spend). Zero spend contributes zero. This illustrative curve assumes diminishing returns. Large changes are especially uncertain. These estimates are not guarantees.</p>
@@ -171,9 +171,14 @@ async function simulator(c) {
         const data = await response.json();
         if (version !== revision) return;
         box.textContent = data.review
-          ? Object.values(data.review).join(" ")
+          ? Object.values(data.review)
+              .join(" ")
+              .replace(
+                /#(\d+)/g,
+                (token, i) => plan[Number(i) - 1]?.r.campaign ?? token,
+              )
           : data.status === "missing_key"
-            ? aiName+" key missing. Your local simulation is ready."
+            ? aiName + " key missing. Your local simulation is ready."
             : "AI unavailable. Your local simulation is ready.";
       } catch {
         if (version === revision)

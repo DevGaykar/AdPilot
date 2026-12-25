@@ -12,6 +12,7 @@ from main import app
 
 @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-google", "OPENAI_API_KEY": "fake-openai"},
             clear=False)
+@patch("copilot.usage", new=lambda **kw: None)
 class ProviderTest(unittest.TestCase):
     client = TestClient(app)
 

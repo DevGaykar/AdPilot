@@ -111,9 +111,7 @@
     </dialog>
     <dialog id="chat" aria-labelledby="chat-title">
       <div class="row chat-head">
-        <h2 id="chat-title" class="legend" data-icon="spark">
-          Marketing Copilot
-        </h2>
+        <h2 id="chat-title" class="legend" data-icon="spark">Copilot 2.0</h2>
         <button id="clear-chat">New chat</button>
         <button id="close-chat" aria-label="Close Copilot">×</button>
       </div>
@@ -132,9 +130,18 @@
           />
           <button class="primary" id="send">Send</button>
         </div>
-        <label
-          ><input type="checkbox" id="ai-chat" /><span id="ai-label">Local mode</span></label
-        >
+        <div class="agent-controls">
+          <label
+            ><input type="checkbox" id="ai-chat" /><span id="ai-label"
+              >Local mode</span
+            ></label
+          >
+          <select hidden id="depth" aria-label="Copilot usage mode">
+            <option value="full">Full · up to 2 calls</option>
+            <option value="lite">Lite · 1 call</option>
+          </select>
+        </div>
+        <small id="quota"></small>
         <p id="ai-notice">
           Optional. Sends your typed question and previous topic and metric.
           Charges may apply. Leave out private information.

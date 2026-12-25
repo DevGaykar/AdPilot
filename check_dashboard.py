@@ -3,18 +3,19 @@ import os
 import socket
 import threading
 import time
+import sys
 
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 
-def check(port):
+def check(port, live=False):
     with sync_playwright() as runtime:
         browser = runtime.chromium.launch(channel="msedge")
         page = browser.new_page(viewport={"width": 1360, "height": 950})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.set_default_timeout(4000)
+        page.set_default_timeout(60000 if live else 5000)
         page.goto(f"http://127.0.0.1:{port}/")
         expect(page.locator(".kpi")).to_have_count(4)
         page.click("#ask")
@@ -23,7 +24,19 @@ def check(port):
         def ask(message, expected):
             page.fill("#question", message)
             page.click("#send")
+            expect(page.locator("#send")).to_be_enabled(timeout=60000 if live else 5000)
             expect(page.locator("#messages article").last).to_contain_text(expected)
+
+        if live:
+            page.check("#ai-chat")
+            page.on("response", lambda r: print(r.status, r.url.split("/")[-1])
+                    if "/copilot/" in r.url else None)
+            ask("Rank campaigns by ROAS and recommend which campaigns to improve.", "AI review")
+            expect(page.locator(".tool")).to_have_count(2)
+            expect(page.locator(".agent-summary")).to_be_visible()
+            print("Live Gemini plan and review passed")
+            browser.close()
+            return
 
         ask("Which campaign has the highest ROAS?", "Brand Search")
         ask("What is its CPA?", "Brand Search")
@@ -32,13 +45,29 @@ def check(port):
         ask("Where am I wasting search spend?", "1,300")
         page.check("#ai-chat")
         ask("Summarize performance", "No API key")
-        page.route("**/api/v1/copilot", lambda route: route.fulfill(json={
-            "status": "completed", "intent": {"topic": "rank", "metric": "cpa_inr",
-                                              "ascending": True, "follow_up": False}}))
-        ask("Who acquires customers most efficiently?", "AI interpreted")
+        page.route("**/api/v1/copilot/plan", lambda route: route.fulfill(json={
+            "status": "completed", "tools": [{"topic": "rank", "metric": "cpa_inr",
+                                              "ascending": True, "follow_up": False}]}))
+        evidence = []
+        def review(route):
+            evidence.append(route.request.post_data_json)
+            route.fulfill(json={"status": "completed", "insight": "Study #2.",
+                                "next_step": "Check demand.", "caution": "Watch CPA."})
+
+        page.route("**/api/v1/copilot/answer", review)
+        ask("Who acquires customers most efficiently?", "AI review")
         expect(page.locator("#messages article").last).to_contain_text("134.79")
-        page.unroute("**/api/v1/copilot")
+        expect(page.locator(".agent-summary")).to_contain_text("Study Brand Search")
+        assert "Brand Search" not in str(evidence)
+        page.select_option("#depth", "lite")
+        ask("Best CPA?", "tool plan")
+        assert len(evidence) == 1
+        page.unroute("**/api/v1/copilot/plan")
         page.uncheck("#ai-chat")
+        ask("Which campaign gives the best return on investment?", "Profit ROI")
+        ask("Which campaigns should I improve?", "Retargeting")
+        ask("How should I distribute ₹75,000 to maximize conversions?", "75,000")
+        expect(page.locator(".agent-grid").last.locator("tbody tr")).to_have_count(4)
         ask("Simulate ₹50,000 for conversions", "50,000")
         ask("What about aggressive?", "±40%")
         ask("And for ROAS?", "for ROAS")
@@ -136,7 +165,11 @@ def check(port):
 
 
 if __name__ == "__main__":
-    os.environ.update(AI_PROVIDER="gemini", OPENAI_API_KEY="", GEMINI_API_KEY="")
+    live = "--live-gemini" in sys.argv
+    if live:
+        os.environ.update(AI_PROVIDER="gemini", OPENAI_API_KEY="")
+    else:
+        os.environ.update(AI_PROVIDER="gemini", OPENAI_API_KEY="", GEMINI_API_KEY="")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config("main:app", log_level="warning"))
@@ -148,7 +181,7 @@ if __name__ == "__main__":
             time.sleep(.05)
         try:
             assert server.started, "Test server failed to start"
-            check(sock.getsockname()[1])
+            check(sock.getsockname()[1], live)
         finally:
             server.should_exit = True
             thread.join(timeout=5)

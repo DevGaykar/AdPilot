@@ -1,6 +1,6 @@
 // Financial answers always use the active reports and the shared optimizer.
 const measures = {
-  roas: ["ROAS", multiple, /roas|return on ad/],
+  roas: ["ROAS", multiple, /roas|return on ad|return on investment|\broi\b/],
   cpa_inr: ["CPA", money, /cpa|cost per (acquisition|conversion)/],
   cost_inr: ["Spend", money, /spen[dt]|cost/],
   conversions: ["Conversions", num, /conversion|sales|orders/],
@@ -39,8 +39,11 @@ function classifyQuestion(q, prev, named) {
   else if (/search term|queries|query|wast|negative keyword/.test(q))
     topic = "audit";
   else if (
-    /budget|allocat|simulat|redistribut|what if|₹|current plan/.test(q) ||
-    (prev?.topic === "budget" && follow_up && !named && !/compare|versus/.test(q))
+    /budget|allocat|simulat|distribut|what if|₹|current plan/.test(q) ||
+    (prev?.topic === "budget" &&
+      follow_up &&
+      !named &&
+      !/compare|versus/.test(q))
   )
     topic = "budget";
   else if (
@@ -90,7 +93,11 @@ async function answerQuestion(q, query, prev, names) {
   const { topic, metric, ascending, follow_up } = query;
   const [label, fmt] = measures[metric];
   const rows = c.data.campaigns;
-  const selected = names.length ? names : follow_up ? prev?.names || [] : [];
+  const selected = names.length
+    ? names
+    : follow_up && !/which campaigns|all campaigns/.test(q)
+      ? prev?.names || []
+      : [];
   const result = {
     topic,
     metric,
@@ -99,6 +106,8 @@ async function answerQuestion(q, query, prev, names) {
     link: "campaigns",
     source: c,
     scope: "All reported days",
+    facts: {},
+    evidence: [],
   };
   const value = (r) => fmt(r[metric]);
   if (
@@ -118,6 +127,7 @@ async function answerQuestion(q, query, prev, names) {
       metric: ["conversions", "cpa_inr", "roas"][i],
       link: "budget",
       live: true,
+      facts: { budget, limit, moved, baseline: before[i], projected: after[i] },
       scope: "Budget Lab snapshot",
       goal,
       limit,
@@ -137,6 +147,12 @@ async function answerQuestion(q, query, prev, names) {
     return {
       ...result,
       source: t,
+      facts: {
+        review_inr: +t.data.review_inr,
+        reported_inr: +t.data.reported_inr,
+        flagged: flags.length,
+        lag: +t.lag,
+      },
       scope: "Search terms · " + t.lag + "-day lag",
       link: "terms",
       text: `${money(t.data.review_inr)} of ${money(t.data.reported_inr)} reported spend deserves review across ${flags.length} flagged terms. Check relevance and tracking before excluding queries. This is not guaranteed savings.`,
@@ -150,6 +166,7 @@ async function answerQuestion(q, query, prev, names) {
     return {
       ...result,
       link: "overview",
+      facts: metricsOnly(totals),
       text: `Across ${rows.length} campaigns, ${money(totals.cost_inr)} generated ${num(totals.conversions)} conversions. ${label} was ${value(totals)}.`,
       items: [...new Set([metric, "roas", "cpa_inr", "clicks"])].map((k) => [
         measures[k][0],
@@ -164,7 +181,13 @@ async function answerQuestion(q, query, prev, names) {
           ? selected.includes(r.campaign)
           : r[metric] != null,
       )
-      .sort((a, b) => (ascending ? 1 : -1) * (a[metric] - b[metric]))
+      .sort((a, b) =>
+        a[metric] == null
+          ? 1
+          : b[metric] == null
+            ? -1
+            : (ascending ? 1 : -1) * (a[metric] - b[metric]),
+      )
       .slice(0, 5);
     if (!list.length)
       return {
@@ -176,6 +199,7 @@ async function answerQuestion(q, query, prev, names) {
       ...result,
       names:
         topic === "rank" ? [list[0].campaign] : list.map((r) => r.campaign),
+      evidence: list,
       text: single
         ? `${list[0].campaign} recorded ${value(list[0])} for ${label}.`
         : `${ascending ? "Lowest" : "Highest"} ${label} first. ${list[0].campaign} leads this list at ${value(list[0])}. Compare conversion volume before moving spend.`,
@@ -200,21 +224,38 @@ async function answerQuestion(q, query, prev, names) {
       const targets = selected.length
         ? recs.filter((r) => selected.includes(r.metrics.campaign))
         : recs;
-      const item = selected.length
-        ? targets[0]
-        : targets.find((r) =>
-            ["above_target", "no_conversions"].includes(r.signal),
-          ) || targets[0];
+      const issues = targets
+        .filter((r) => ["above_target", "no_conversions"].includes(r.signal))
+        .sort(
+          (a, b) =>
+            Number(b.metrics.cpa_inr ?? Infinity) -
+              Number(a.metrics.cpa_inr ?? Infinity) ||
+            b.metrics.cost_inr - a.metrics.cost_inr,
+        );
+      const item = issues[0] || targets[0];
       if (!item)
         return {
           ...result,
           text: "The selected campaign has no mature rows yet.",
         };
       const m = item.metrics;
+      const priority = (issues.length ? issues : targets)
+        .slice(0, 8)
+        .map((x) => x.metrics);
       return {
         ...result,
+        evidence: priority,
+        facts: { target_cpa: +c.target, lag: +c.lag, flagged: issues.length },
+        table: {
+          headers: ["Campaign", "CPA", "ROAS"],
+          rows: priority.map((r) => [
+            r.campaign,
+            money(r.cpa_inr),
+            multiple(r.roas),
+          ]),
+        },
         names: [m.campaign],
-        text: `${m.campaign} · ${item.signal.replaceAll("_", " ")}. ${item.action}`,
+        text: `${issues.length ? issues.length + " to review. Start with " : ""}${m.campaign} · ${item.signal.replaceAll("_", " ")}. ${item.action} Check margins before reducing spend on high-ROAS campaigns.`,
         items: [
           ["Mature spend", money(m.cost_inr)],
           ["Conversions", num(m.conversions)],
@@ -229,9 +270,14 @@ async function answerQuestion(q, query, prev, names) {
         ...result,
         text: "Budget Lab needs positive mature spend and up to 500 campaigns.",
       };
-    const match = q
-      .replaceAll(",", "")
-      .match(/-?\d+(?:\.\d+)?\s*(?:k\b|lakhs?\b)?/);
+    const clean = q.replaceAll(",", "");
+    const match =
+      clean
+        .match(/(?:₹|inr\b|\brs\.?)\s*(-?\d+(?:\.\d+)?\s*(?:k\b|lakhs?\b)?)/)
+        ?.slice(1) ||
+      clean
+        .replace(/\d+(?:\.\d+)?\s*%/g, "")
+        .match(/-?\d+(?:\.\d+)?\s*(?:k\b|lakhs?\b)?/);
     const budget = match
       ? parseFloat(match[0]) *
         (match[0].includes("lakh") ? 100000 : match[0].includes("k") ? 1000 : 1)
@@ -240,7 +286,7 @@ async function answerQuestion(q, query, prev, names) {
       !Number.isSafeInteger(budget) ||
       budget < 1 ||
       budget > 1e10 ||
-      q.includes("%")
+      (q.includes("%") && !match)
     )
       return {
         ...result,
@@ -271,7 +317,35 @@ async function answerQuestion(q, query, prev, names) {
       budget,
       limit,
       link: "budget",
-      text: `${money(budget)} for ${goal === "conversions" ? goal : goal.toUpperCase()} with a ±${limit}% cap. Historical mix → optimized estimate at equal spend. Assumes diminishing returns, not guaranteed results.`,
+      facts: {
+        budget,
+        limit,
+        lag: +c.lag,
+        baseline_conversions: before[0],
+        estimated_conversions: after[0],
+        baseline_cpa: before[1],
+        estimated_cpa: after[1],
+        baseline_roas: before[2],
+        estimated_roas: after[2],
+      },
+      evidence: plan.map((p, i) => ({
+        ...p.r,
+        baseline: p.base,
+        proposed: amounts[i],
+      })),
+      table: {
+        headers: ["Campaign", "Baseline", "Plan"],
+        rows: plan.map((p, i) => [
+          p.r.campaign,
+          money(p.base),
+          money(amounts[i]),
+        ]),
+      },
+      text:
+        `${money(budget)} for ${goal === "conversions" ? goal : goal.toUpperCase()} with a ±${limit}% cap. Historical mix → optimized estimate at equal spend. Assumes diminishing returns, not guaranteed results.` +
+        (before[0] > 0
+          ? ` Estimated conversion change: ${num((after[0] / before[0] - 1) * 100)}%.`
+          : ""),
       items: ["Conversions", "CPA", "ROAS"].map((k, i) => [
         k,
         [num, money, multiple][i](before[i]) +
@@ -287,14 +361,98 @@ async function answerQuestion(q, query, prev, names) {
   };
 }
 
+function metricsOnly(row) {
+  return Object.fromEntries(
+    [...Object.keys(measures), "baseline", "proposed"]
+      .filter((k) => k in row)
+      .map((k) => [k, row[k] == null ? null : Number(row[k])]),
+  );
+}
+const toolTitles = {
+  budget: "Budget simulation",
+  recommend: "Review priorities",
+  audit: "Search audit",
+  rank: "Ranking",
+  compare: "Campaign comparison",
+  overview: "Overview",
+  help: "Help",
+};
+function renderTool(answer) {
+  const t = answer.table;
+  const grid = t
+    ? `<div class="agent-grid"><table><thead><tr>${t.headers.map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${t.rows.map((row) => "<tr>" + row.map((x) => "<td>" + escapeText(x) + "</td>").join("") + "</tr>").join("")}</tbody></table></div>`
+    : "";
+  return `<section class="tool"><strong>${toolTitles[answer.topic]}</strong><small>${escapeText(answer.scope)}</small><p>${escapeText(answer.text)}</p>
+ ${grid}${answer.items.map(([k, v]) => `<div class="row"><span>${escapeText(k)}</span><b>${escapeText(v)}</b></div>`).join("")}
+ <small>${escapeText(answer.source.demo ? "Demo" : answer.source.file.name)} · ${answer.source.as_of}</small><button>Open ${answer.link === "budget" ? "Budget Lab" : pages[answer.link][0]} →</button></section>`;
+}
+function openTool(answer, chat) {
+  if (answer.link === "budget" && !answer.live)
+    state.campaigns.pendingPlan = {
+      goal: answer.goal,
+      budget: answer.budget,
+      limit: answer.limit,
+    };
+  chat.close();
+  if (page !== answer.link) location.hash = answer.link;
+  else if (page === "budget" && !answer.live) render();
+}
+function displayUsage(data) {
+  if (data)
+    $("quota").textContent =
+      data.remaining +
+      " of " +
+      data.limit +
+      " Copilot calls left today · resets at 00:00 UTC";
+}
+async function agentCall(step, data) {
+  try {
+    const response = await fetch("/api/v1/copilot/" + step, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    const parsed = await response.json();
+    displayUsage(parsed.usage);
+    return parsed;
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+function evidenceFor(answer, ids) {
+  const rows = answer.evidence
+    .slice(0, 8)
+    .map((r) => ({ id: ids.get(r.campaign), ...metricsOnly(r) }));
+  return {
+    topic: answer.topic,
+    metric: answer.metric,
+    facts: answer.facts,
+    rows,
+  };
+}
+function renderAdvice(data, campaigns) {
+  const named = (s) =>
+    escapeText(
+      s.replace(
+        /#(\d+)/g,
+        (token, i) => campaigns[Number(i) - 1]?.campaign ?? token,
+      ),
+    );
+  return `<div class="agent-summary"><p>${named(data.insight)}</p><p><b>Next step</b> · ${named(data.next_step)}</p><p><b>Watch for</b> · ${named(data.caution)}</p></div>`;
+}
+
 {
+  let history = [];
+  $("ai-chat").onchange = () => {
+    $("depth").hidden = !$("ai-chat").checked;
+  };
   const chat = $("chat"),
     log = $("messages"),
     input = $("question");
   let prev = null,
     revision = 0;
   const starters = [
-    "Which campaign has the highest ROAS?",
+    "Rank ROAS and suggest improvements",
     "Where am I wasting search spend?",
     "Simulate ₹50,000 for conversions",
     "What should I improve?",
@@ -315,6 +473,7 @@ async function answerQuestion(q, query, prev, names) {
   function reset() {
     revision++;
     prev = null;
+    history = [];
     input.value = "";
     $("send").disabled = false;
     log.innerHTML = `<div class="greeting">${icon("spark")}<h2>What would you like to explore?</h2><p>Compare results, find spend to review or test a new budget. Answers use reports in this tab.</p></div>`;
@@ -325,6 +484,11 @@ async function answerQuestion(q, query, prev, names) {
   }
   document.addEventListener("reportloaded", reset);
   $("ask").onclick = () => {
+    if (aiName)
+      fetch("/api/v1/copilot/usage")
+        .then((r) => r.json())
+        .then(displayUsage)
+        .catch(() => {});
     if (!log.children.length) reset();
     if (!prev && !$("send").disabled)
       prompts(
@@ -365,45 +529,96 @@ async function answerQuestion(q, query, prev, names) {
     prompts([]);
     log.scrollTop = log.scrollHeight;
     try {
-      if ($("ai-chat").checked) {
-        mode = "AI unavailable · local";
-        try {
-          const res = await fetch("/api/v1/copilot", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              question: raw,
-              previous_topic: prev?.topic,
-              previous_metric: prev?.metric,
-            }),
-          });
-          const parsed = await res.json();
-          if (parsed.status === "completed") {
-            query = parsed.intent;
-            mode = "AI interpreted";
-          } else if (parsed.status === "missing_key")
-            mode = "No API key · local";
-        } catch {}
+      const useAI = $("ai-chat").checked;
+      const full = useAI && $("depth").value === "full";
+      const payload = { question: raw, history };
+      let tools = /rank.*roas.*improve/.test(q)
+          ? [
+              {
+                topic: "rank",
+                metric: "roas",
+                ascending: false,
+                follow_up: false,
+              },
+              {
+                topic: "recommend",
+                metric: "cpa_inr",
+                ascending: false,
+                follow_up: false,
+              },
+            ]
+          : [query],
+        planned = false;
+      if (useAI) {
+        reply.textContent = "Choosing analyses…";
+        const plan = await agentCall("plan", payload);
+        if (current !== revision) return;
+        if (plan.status === "completed") {
+          tools = plan.tools;
+          planned = true;
+          mode = aiName + " · tool plan";
+        } else
+          mode =
+            ({ missing_key: "No API key", limit: "Daily limit reached" }[
+              plan.status
+            ] || "AI unavailable") + " · local";
       }
-      if (current !== revision) return;
-      const answer = await answerQuestion(q, query, prev, names);
-      if (current !== revision) return;
+      const answers = [];
+      for (const tool of tools) {
+        reply.textContent =
+          "Checking " + toolTitles[tool.topic].toLowerCase() + "…";
+        const memory = { ...prev };
+        if (tool.topic === "budget" && tool.follow_up) {
+          const past = history.findLast((x) => x.budget);
+          if (past) Object.assign(memory, past);
+        }
+        const answer = await answerQuestion(q, tool, memory, names);
+        if (current !== revision) return;
+        answers.push(answer);
+      }
+      let commentary = "";
+      const campaigns = state.campaigns.data.campaigns;
+      if (
+        planned &&
+        full &&
+        $("ai-chat").checked &&
+        $("depth").value === "full" &&
+        answers.some((a) => a.evidence.length || Object.keys(a.facts).length)
+      ) {
+        reply.textContent = "Reviewing the calculated results…";
+        const ids = new Map(campaigns.map((r, i) => [r.campaign, i + 1]));
+        const data = await agentCall("answer", {
+          ...payload,
+          results: answers.map((a) => evidenceFor(a, ids)),
+        });
+        if (current !== revision) return;
+        if (data.status === "completed") {
+          commentary = renderAdvice(data, campaigns);
+          mode = aiName + " · AI review";
+        } else
+          mode =
+            data.status === "limit"
+              ? "Daily limit reached · calculated results"
+              : "AI review unavailable · calculated results";
+      }
+      const answer = answers.find((a) => a.budget) || answers.at(-1);
       prev = answer;
-      reply.innerHTML = `<small>${mode} · ${escapeText(answer.scope)}</small><p>${escapeText(answer.text)}</p>
- ${answer.items.map(([k, v]) => `<div class="row"><span>${escapeText(k)}</span><b>${escapeText(v)}</b></div>`).join("")}
- <small>${escapeText(source(answer.source))}</small><button>Open ${answer.link === "budget" ? "Budget Lab" : pages[answer.link][0]} →</button>`;
-      reply.querySelector("button").onclick = () => {
-        if (answer.link === "budget" && !answer.live)
-          state.campaigns.pendingPlan = {
-            goal: answer.goal,
-            budget: answer.budget,
-            limit: answer.limit,
-          };
-        chat.close();
-        if (page === answer.link) {
-          if (page === "budget" && !answer.live) render();
-        } else location.hash = answer.link;
-      };
+      history = [
+        ...history,
+        {
+          topic: answer.topic,
+          metric: answer.metric,
+          budget: answer.budget,
+          limit: answer.limit,
+        },
+      ].slice(-4);
+      const caveat = /return on investment|\broi\b/.test(q)
+        ? "<p>ROAS measures revenue per rupee of ad spend. Profit ROI needs margins and other costs, which this report lacks.</p>"
+        : "";
+      reply.innerHTML = `<small>${mode} · ${answers.length} ${answers.length === 1 ? "analysis" : "analyses"}</small>${caveat}${commentary}${answers.map(renderTool).join("")}`;
+      reply
+        .querySelectorAll("button")
+        .forEach((b, i) => (b.onclick = () => openTool(answers[i], chat)));
       prompts(
         answer.budget
           ? ["What about aggressive?", "And for ROAS?", starters[0]]
@@ -420,7 +635,10 @@ async function answerQuestion(q, query, prev, names) {
     } finally {
       if (current === revision) {
         $("send").disabled = false;
-        log.scrollTop = log.scrollHeight;
+        log.scrollTop +=
+          question.getBoundingClientRect().top -
+          log.getBoundingClientRect().top -
+          12;
         if (chat.open) input.focus();
       }
     }

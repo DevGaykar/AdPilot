@@ -28,7 +28,7 @@ quota errors and failed responses fall back locally without contacting a
 second provider. Unknown provider names select local mode. Keep keys out
 of Git and restrict server access. The app has no authentication.
 
-### Ask Marketing Copilot
+### Marketing Copilot 2.0
 
 Open **Copilot** from the dashboard header. On the demo reports, try this conversation.
 
@@ -44,13 +44,34 @@ Each answer shows its report source. The conversation stays in tab memory and
 clears on a report change, reload or **New chat**. Copilot uses the previous
 answer for follow-ups. It does not modify advertising accounts.
 
-Cloud question interpretation is off by default. When enabled, the
-dashboard posts your question and previous topic and metric to
-`POST /api/v1/copilot`. The server uses the selected model to classify
-the request. Campaign names typed into the question are included. No report
-rows or chat transcript are attached. AdPilot calculates the answer from
-report data and falls back to local interpretation if AI is unavailable.
-Use a local server and avoid entering confidential information.
+Try **Use Gemini** and ask “Rank campaigns by ROAS and recommend which campaigns
+to improve.” Check the ranked returns and mature CPA table against the AI review.
+Ask “How should I distribute ₹75,000 to maximize conversions?” to see the
+allocation and open the same scenario in Budget Lab.
+
+| Mode | Model requests per question | What happens |
+| --- | --- | --- |
+| Local (default) | 0 | Match common questions and compute answers locally |
+| Lite | 1 | Plan up to three read-only analyses, then show calculated results |
+| Full | Up to 2 | Also generate a summary, next step and caution from numerical evidence |
+
+The plan endpoint receives the question and up to four prior topic, metric
+and budget settings. Full mode sends the question, settings and selected
+numerical results (up to eight campaigns per analysis) to the answer endpoint.
+Campaign IDs are resolved to names in the browser. Anything typed into the
+question, including names, goes to the chosen provider. Use synthetic data.
+Review AI interpretations against the tables. They can be wrong.
+
+`COPILOT_DAILY_CALLS` defaults to 20 attempted model calls across all tabs per
+UTC day. Set it to 0 to disable Copilot cloud requests. The counter uses
+`.copilot-usage.sqlite3` and persists across restarts. It includes failed
+attempts and the original classification endpoint. Standalone Insights
+and Budget Lab reviews have separate calls outside this cap. The counter
+does not measure provider credits or enforce billing limits.
+
+The normal browser suite uses simulated providers. To run one live Gemini
+turn with the built-in synthetic data, use
+`uv run --locked --with playwright python check_dashboard.py --live-gemini`.
 
 ### Try the Budget Lab
 

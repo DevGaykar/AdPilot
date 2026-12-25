@@ -1,5 +1,6 @@
 """Single-provider structured generation. Never fail over to another cloud."""
 import os
+import logging
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -53,5 +54,7 @@ def generate(*, instructions, payload, schema, tokens):
             raise ValueError("Incomplete generation")
         return result.output_parsed
     except Exception as exc:
+        logging.getLogger(__name__).warning("Generation failed (%s, %s, HTTP %s)",
+                                            name, type(exc).__name__, getattr(exc, "code", None))
         # SDK and transport errors can contain request data. Keep them off the wire.
         raise ValueError("AI service unavailable") from exc

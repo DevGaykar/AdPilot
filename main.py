@@ -14,6 +14,7 @@ from insights import recommend
 from budget_review import explain, Scenario
 from copilot import interpret, Question
 from providers import provider
+from agent import Findings, Turn, run_agent, usage
 
 app = FastAPI(title="AdPilot")
 
@@ -27,6 +28,21 @@ def active_provider():
 def copilot(query: Question):
     """Opt-in question interpretation. No CSV or conversation transcript required."""
     return interpret(query)
+
+
+@app.get("/api/v1/copilot/usage")
+def copilot_usage():
+    return usage()
+
+
+@app.post("/api/v1/copilot/plan")
+def plan(turn: Turn):
+    return run_agent(turn)
+
+
+@app.post("/api/v1/copilot/answer")
+def answer(turn: Findings):
+    return run_agent(turn)
 
 
 @app.post("/api/v1/campaigns/budget-review")

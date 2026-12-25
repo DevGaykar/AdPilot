@@ -18,13 +18,61 @@
 #chat {
   margin: 0 0 0 auto;
   padding: 0;
-  width: min(460px, 100vw);
+  width: min(510px, 100vw);
   max-width: 100vw;
   height: 100dvh;
   max-height: 100dvh;
   border: none;
   border-radius: 0;
   background: #f4f8f6;
+}
+.agent-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 10px;
+}
+#compose .agent-controls label {
+  margin: 0;
+}
+#depth {
+  font-size: 12px;
+  padding: 6px;
+}
+#quota {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.agent-grid {
+  overflow: auto;
+  max-height: 245px;
+  margin-bottom: 12px;
+}
+.agent-grid th,
+.agent-grid td {
+  font-size: 12px;
+  padding: 8px 5px;
+}
+.agent-grid th {
+  position: sticky;
+  top: 0;
+}
+.agent-grid td:first-child {
+  white-space: normal;
+  min-width: 85px;
+}
+.tool {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.agent-summary {
+  background: #eff8f4;
+  border-radius: 10px;
+  padding: 6px 12px;
+  margin: 10px 0;
 }
 #chat[open] {
   display: flex;
