@@ -396,7 +396,7 @@ async function insights(c, ai = false) {
     c.review = result;
     const messages = {
       disabled: "Local recommendations",
-      missing_key: "OpenAI key missing. Showing local recommendations.",
+      missing_key: aiName+" key missing. Showing local recommendations.",
       unavailable: "AI unavailable. Showing local recommendations.",
       completed: "AI review complete",
       awaiting_mature_data: "No mature rows. Check your report cutoff and lag.",
@@ -404,7 +404,7 @@ async function insights(c, ai = false) {
     };
     host.innerHTML = `<div class="card"><div class="row"><h3>${messages[result.ai_status]}</h3>
    <button class="primary" id="generate">${icon("spark")} Generate AI insights</button></div>
-   <p>Generation sends unnamed metrics for up to five flagged campaigns to OpenAI and may incur charges. Review suggestions before acting.</p></div><br>
+   <p>${aiName ? "Generation sends unnamed metrics for up to five flagged campaigns to "+aiName+". "+aiNotice : "Local mode. Cloud generation is off."} Review suggestions before acting.</p></div><br>
    <div class="reviews">${result.recommendations
      .map(
        ({ metrics: m, signal, action, ai }) => `
@@ -426,6 +426,7 @@ async function insights(c, ai = false) {
    }</section>`,
      )
      .join("")}</div>`;
+    host.querySelector("button").hidden = !aiName;
     host.querySelector("button").onclick = () => insights(c, true);
   } catch (e) {
     host.textContent = e.message;
@@ -489,7 +490,18 @@ function render() {
 window.addEventListener("hashchange", render);
 $("status").textContent = "Loading reports…";
 $("upload").disabled = $("settings").disabled = $("date").disabled = true;
-Promise.all([load("campaigns"), load("terms")])
+let aiName = "";
+let aiNotice = "";
+async function loadProvider() {
+  const config = await fetch("/api/v1/provider").then(r => r.json()).catch(() => ({}));
+  aiName = config.provider === "gemini" ? "Gemini" : config.provider === "openai" ? "OpenAI" : "";
+  aiNotice = aiName === "Gemini" ? "Free-tier inputs may be used to improve Google products. Billing depends on your project." : "Charges may apply.";
+  $("ai-chat").disabled = !aiName;
+  $("ai-chat").checked = false;
+  $("ai-label").textContent = aiName ? "Use "+aiName+" to interpret questions" : "Local mode";
+  $("ai-notice").textContent = aiName ? "Sends your question and previous topic and metric. "+aiNotice+" Leave out private information." : "Cloud interpretation is off.";
+}
+Promise.all([load("campaigns"), load("terms"), loadProvider()])
   .then(() => {
     $("status").textContent = "";
     $("upload").disabled = $("settings").disabled = $("date").disabled = false;

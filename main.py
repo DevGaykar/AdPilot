@@ -13,8 +13,14 @@ from campaigns import performance
 from insights import recommend
 from budget_review import explain, Scenario
 from copilot import interpret, Question
+from providers import provider
 
 app = FastAPI(title="AdPilot")
+
+
+@app.get("/api/v1/provider")
+def active_provider():
+    return {"provider": provider()}
 
 
 @app.post("/api/v1/copilot")

@@ -4,7 +4,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from insights import OpenAIError, Review, Suggestion
+from openai import OpenAIError
+from insights import Review, Suggestion
 from fastapi.testclient import TestClient
 from main import app
 
@@ -24,8 +25,8 @@ def response(*indices):
     return SimpleNamespace(status="completed", output_parsed=review)
 
 
-@patch.dict(os.environ, OPENAI_API_KEY="test")
-@patch("insights.OpenAI", autospec=True)
+@patch.dict(os.environ, AI_PROVIDER="openai", OPENAI_API_KEY="test")
+@patch("providers.OpenAI", autospec=True)
 class InsightTest(unittest.TestCase):
     def test_local(self, sdk):
         data = upload().json()

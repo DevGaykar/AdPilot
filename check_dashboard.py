@@ -18,6 +18,7 @@ def check(port):
         page.goto(f"http://127.0.0.1:{port}/")
         expect(page.locator(".kpi")).to_have_count(4)
         page.click("#ask")
+        expect(page.locator("#ai-label")).to_contain_text("Gemini")
 
         def ask(message, expected):
             page.fill("#question", message)
@@ -115,12 +116,27 @@ def check(port):
         assert page.locator("#chat").evaluate("el => el.scrollWidth <= el.clientWidth")
         page.click("#clear-chat")
         expect(page.locator("#messages article")).to_have_count(0)
+        for provider in ("openai", "local"):
+            os.environ["AI_PROVIDER"] = provider
+            page.reload()
+            page.click("#ask")
+            expect(page.locator("#ai-label")).to_contain_text(
+                "OpenAI" if provider == "openai" else "Local mode")
+            if provider == "local":
+                expect(page.locator("#ai-chat")).to_be_disabled()
+            page.click("#close-chat")
+            page.click('nav a[href="#insights"]')
+            expect(page.locator("#review h3").first).to_be_visible()
+            assert page.locator("#generate").is_visible() == (provider == "openai")
+            page.click('nav a[href="#budget"]')
+            expect(page.locator(".allocation")).to_have_count(4)
+            assert page.locator("#explain").is_visible() == (provider == "openai")
         assert not errors, errors
         browser.close()
 
 
 if __name__ == "__main__":
-    os.environ.pop("OPENAI_API_KEY", None)
+    os.environ.update(AI_PROVIDER="gemini", OPENAI_API_KEY="", GEMINI_API_KEY="")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config("main:app", log_level="warning"))

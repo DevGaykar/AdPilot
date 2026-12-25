@@ -14,8 +14,8 @@ class CopilotTest(unittest.TestCase):
     client = TestClient(app)
     url = "/api/v1/copilot"
 
-    @patch.dict(os.environ, OPENAI_API_KEY="")
-    @patch("copilot.OpenAI")
+    @patch.dict(os.environ, AI_PROVIDER="openai", OPENAI_API_KEY="")
+    @patch("providers.OpenAI")
     def test_local_and_validation(self, sdk):
         response = self.client.post(self.url, json={"question": "Best CPA?"})
         self.assertEqual(response.json(), {"status": "missing_key"})
@@ -25,8 +25,8 @@ class CopilotTest(unittest.TestCase):
             self.assertEqual(self.client.post(self.url, json=query).status_code, 422)
         sdk.assert_not_called()
 
-    @patch.dict(os.environ, OPENAI_API_KEY="test")
-    @patch("copilot.OpenAI")
+    @patch.dict(os.environ, AI_PROVIDER="openai", OPENAI_API_KEY="test")
+    @patch("providers.OpenAI")
     def test_follow_up_and_failure(self, sdk):
         parse = sdk.return_value.__enter__.return_value.responses.parse
         payload = dict(question="And its CPA?", previous_topic="rank", previous_metric="roas")

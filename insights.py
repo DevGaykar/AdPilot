@@ -1,8 +1,7 @@
 """Advisory campaign reviews. The model never controls eligibility or spend."""
 import json
-import os
 
-from openai import OpenAI, OpenAIError
+from providers import fallback, generate
 from pydantic import BaseModel
 
 
@@ -34,20 +33,15 @@ def enrich(items, target):
     data = [{"index": i, "signal": item["signal"],
              "metrics": {k: v for k, v in item["metrics"].items() if k != "campaign"}}
             for i, item in enumerate(items)]
-    with OpenAI(timeout=25, max_retries=0) as client:
-        response = client.responses.parse(
-            model=os.getenv("OPENAI_MODEL", "gpt-6.3-astra"), store=False,
-            instructions=(
-                "For each index give a concise campaign-specific hypothesis grounded in its "
-                "metrics, one controlled experiment for human review and a measurable success "
-                "check against target CPA. Respect the supplied signal. For no conversions "
-                "verify tracking first. Never claim causation, promise gains or invent data. "
-                "Use plain text, one sentence per field."),
-            input=json.dumps({"target_cpa_inr": target, "campaigns": data}, default=str),
-            text_format=Review, max_output_tokens=3000)
-    review = response.output_parsed
-    if response.status != "completed" or not review:
-        raise ValueError("Incomplete response")
+    review = generate(
+        instructions=(
+            "For each index give a concise campaign-specific hypothesis grounded in its "
+            "metrics, one controlled experiment for human review and a measurable success "
+            "check against target CPA. Respect the supplied signal. For no conversions "
+            "verify tracking first. Never claim causation, promise gains or invent data. "
+            "Use plain text, one sentence per field."),
+        payload=json.dumps({"target_cpa_inr": target, "campaigns": data}, default=str),
+        schema=Review, tokens=3000)
     if sorted(s.index for s in review.suggestions) != list(range(len(items))):
         raise ValueError("Unexpected campaign references")
     advice = [s.model_dump(exclude={"index"}) for s in sorted(review.suggestions, key=lambda s: s.index)]
@@ -69,12 +63,12 @@ def recommend(rows, target, lag, use_ai):
     elif use_ai:
         if not candidates:
             status = "no_candidates"
-        elif not os.getenv("OPENAI_API_KEY"):
-            status = "missing_key"
+        elif reason := fallback():
+            status = reason
         else:
             try:
                 advice = enrich(candidates, target)
-            except (OpenAIError, ValueError):
+            except ValueError:
                 status = "unavailable"
             else:
                 for item, suggestion in zip(candidates, advice):

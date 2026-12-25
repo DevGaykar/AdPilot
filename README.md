@@ -3,6 +3,31 @@
 Run `uv run uvicorn main:app --reload` and open [AdPilot](http://127.0.0.1:8000/).
 The dashboard runs locally with no frontend build or API key required.
 
+### Choose an AI provider
+
+Gemini is the default for optional AI features. Without a key, AdPilot uses
+local calculations and question matching. To enable Gemini in PowerShell,
+run `Copy-Item .env.example .env` once if you have no existing `.env`.
+Edit `.env` in the project root, then restart the server. Environment
+variables take precedence over the file.
+
+| AI_PROVIDER | Server key | Default model |
+| --- | --- | --- |
+| gemini | GEMINI_API_KEY | gemini-3.5-flash-lite |
+| openai | OPENAI_API_KEY | gpt-6.3-astra |
+| local | None | Cloud features off |
+
+Use a [Google AI Studio key](https://aistudio.google.com/apikey) from a
+free-tier project to avoid charges. Check [Google’s pricing](https://ai.google.dev/gemini-api/docs/pricing)
+before use. AdPilot cannot enforce a billing tier. Free-tier inputs may be
+used to improve Google products. Use synthetic data for demos.
+
+To use OpenAI, explicitly set `AI_PROVIDER=openai` and provide its key.
+Optional model overrides are `GEMINI_MODEL` and `OPENAI_MODEL`. Missing keys,
+quota errors and failed responses fall back locally without contacting a
+second provider. Unknown provider names select local mode. Keep keys out
+of Git and restrict server access. The app has no authentication.
+
 ### Ask Marketing Copilot
 
 Open **Copilot** from the dashboard header. On the demo reports, try this conversation.
@@ -19,9 +44,9 @@ Each answer shows its report source. The conversation stays in tab memory and
 clears on a report change, reload or **New chat**. Copilot uses the previous
 answer for follow-ups. It does not modify advertising accounts.
 
-**Use OpenAI to interpret questions** is off by default. When enabled, the
+Cloud question interpretation is off by default. When enabled, the
 dashboard posts your question and previous topic and metric to
-`POST /api/v1/copilot`. The server uses the configured OpenAI model to classify
+`POST /api/v1/copilot`. The server uses the selected model to classify
 the request. Campaign names typed into the question are included. No report
 rows or chat transcript are attached. AdPilot calculates the answer from
 report data and falls back to local interpretation if AI is unavailable.
@@ -72,7 +97,7 @@ Run `node --test test_optimizer.js` for the allocation tests using Node.js 22+.
 3. In **Search terms**, inspect the separate shoe store sample and its INR 1,300
    of eligible spend to review. The two sample exports are independent.
 4. Open **AI insights** for local recommendations. Use **Generate AI insights**
-   only if you want to send aggregate metrics to OpenAI. See setup below.
+   only if you want to send aggregate metrics to the selected provider.
 
 Use **Upload CSV** to replace either report. Adjust its cutoff, target and lag
 in report settings. The cutoff validates the export and determines conversion
@@ -149,16 +174,14 @@ Growth tests require five conversions and CPA at or below 80% of target.
 Other qualifying campaigns are on target. Verify margins and tracking before
 acting. AdPilot never changes an ad account.
 
-### Optional OpenAI review
+### Optional AI review
 
-Set `OPENAI_API_KEY` in the server environment before startup and append
-`&use_ai=true` inside the URL quotes. Override `OPENAI_MODEL` if needed
-(default `gpt-6.3-astra`). Keep keys out of files and Git. This local prototype
-has no authentication. Restrict access before enabling paid calls on a shared server.
+Configure a provider as described above and append `&use_ai=true` inside
+the URL quotes.
 
 One request sends the target, signals and aggregate metrics for up to five
-highest-spend flagged campaigns, excluding names and raw rows, with storage
-disabled via `store=false`. No calls occur by default. When `ai_status` is
+highest-spend flagged campaigns, excluding names and raw rows.
+OpenAI requests set `store=false`. No calls occur by default. When `ai_status` is
 `completed`, each selected item includes an `ai` hypothesis, experiment and
 success check for human review. Local actions remain available for `disabled`,
 `no_candidates`, `missing_key` and `unavailable` (provider or output failure).

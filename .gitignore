@@ -1,6 +1,7 @@
 __pycache__/
 .venv/
 .env*
+!.env.example
 *.csv
 !demo.csv
 .pytest_cache/
