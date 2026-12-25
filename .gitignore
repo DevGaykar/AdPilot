@@ -3,6 +3,7 @@ __pycache__/
 .env*
 !.env.example
 .copilot-usage.sqlite3*
+.adpilot.sqlite3*
 *.csv
 !demo.csv
 .pytest_cache/

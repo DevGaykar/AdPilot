@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const paths = {
+  check: "M9 6h12M9 17h12M2 5l2 2 3-4M2 16l2 2 3-4",
   grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   bars: "M4 20V10h3v10z M11 20V4h3v16z M18 20V8h3v12z",
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6",
@@ -44,6 +45,10 @@ const metrics = [
   ["roas", "ROAS", multiple, "trend"],
 ];
 const pages = {
+  actions: [
+    "Action Center",
+    "Review changes, record decisions and measure results. No changes are sent to ad accounts.",
+  ],
   budget: [
     "Budget simulator",
     "Explore a new allocation before changing spend. No ad accounts are modified.",
@@ -145,7 +150,9 @@ async function load(kind, config) {
   state[kind] = { ...config, data };
   document.dispatchEvent(new Event("reportloaded"));
 }
-const currentKind = () => (page === "terms" ? "terms" : "campaigns");
+let actionSource = "campaigns";
+const currentKind = () =>
+  page === "actions" ? actionSource : page === "terms" ? "terms" : "campaigns";
 function fields() {
   const c = state[$("kind").value];
   $("cutoff").value = uploading
@@ -190,6 +197,7 @@ async function apply(reset) {
           },
     );
     dialog.close();
+    if (page === "actions") actionSource = kind;
     if (kind !== currentKind())
       location.hash = kind === "terms" ? "terms" : "overview";
     else render();
@@ -441,6 +449,7 @@ function render() {
   const c = state[currentKind()];
   if (!c) return;
   $("ask").disabled = false;
+  $("source").hidden = $("date").hidden = page === "actions";
   document
     .querySelectorAll("nav a")
     .forEach((a) => a.classList.toggle("active", a.hash === "#" + page));
@@ -466,6 +475,7 @@ function render() {
           : '<div id="review"></div>';
   if (page === "insights") insights(c);
   if (page === "budget") simulator(c);
+  if (page === "actions") actionCenter();
   if ($("metric")) {
     $("metric").onchange = (e) => {
       chartMetric = Number(e.target.value);

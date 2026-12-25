@@ -4,9 +4,67 @@ import socket
 import threading
 import time
 import sys
+import tempfile
+from pathlib import Path
 
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
+
+
+def check_actions(page, live=False):
+    page.click('nav a[href="#actions"]')
+    page.click("#save-plan")
+    expect(page.locator(".task")).to_have_count(4)
+    page.click("#snapshot summary")
+    expect(page.locator("#snapshot-data tbody tr")).to_have_count(4)
+    page.click("#snapshot summary")
+    page.click("#action-ai")
+    if live:
+        expect(page.locator("#task-details .agent-summary")).to_be_visible(timeout=50000)
+        page.click("#draft-test")
+        assert "Stop condition" in page.locator("#decision textarea").input_value()
+        page.click("#decision .primary")
+        expect(page.locator(".instructions")).to_contain_text("Stop condition")
+        return
+    expect(page.locator("#plan-error")).to_contain_text("not configured")
+    page.click('[data-event="edit"]')
+    page.fill("#decision textarea", "Inspect intent before testing bids.")
+    page.click("#decision .primary")
+    expect(page.locator(".instructions")).to_contain_text("Inspect intent")
+    page.click('[data-event="approve"]')
+    page.click("#decision .primary")
+    expect(page.locator("#export-plan")).to_be_visible()
+    page.reload()
+    expect(page.locator("#task-details .badge")).to_have_text("Approved")
+    with page.expect_download() as download:
+        page.click("#export-plan")
+    assert "Inspect intent" in download.value.path().read_text(encoding="utf-8-sig")
+    if os.getenv("ACTIONS_SCREENSHOT"):
+        page.screenshot(path=os.environ["ACTIONS_SCREENSHOT"], full_page=True)
+    page.click('[data-event="implement"]')
+    page.click("#decision .primary")
+    page.click('[data-event="measure"]')
+    page.fill('[name="through"]', "2027-01-15")
+    page.fill('[name="spend"]', "600")
+    page.fill('[name="conversions"]', "4")
+    page.click("#decision .primary")
+    expect(page.locator("#task-details")).to_contain_text("CPA ₹150")
+    page.select_option("#plan-source", "terms")
+    page.click("#save-plan")
+    expect(page.locator(".task")).to_have_count(2)
+    expect(page.locator("#task-details")).to_contain_text("exact-match")
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.click('[data-event="reject"]')
+    page.click("#decision .primary")
+    expect(page.locator("#task-details .badge")).to_have_text("Rejected")
+    page.select_option("#task-filter", "pending")
+    expect(page.locator(".task")).to_have_count(1)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.click("#delete-plan")
+    expect(page.locator(".task")).to_have_count(4)
+    page.set_viewport_size({"width": 1360, "height": 950})
+    page.click('nav a[href="#overview"]')
 
 
 def check(port, live=False):
@@ -18,6 +76,12 @@ def check(port, live=False):
         page.set_default_timeout(60000 if live else 5000)
         page.goto(f"http://127.0.0.1:{port}/")
         expect(page.locator(".kpi")).to_have_count(4)
+        if "--live-action" in sys.argv:
+            check_actions(page, live=True)
+            browser.close()
+            return
+        if not live:
+            check_actions(page)
         page.click("#ask")
         expect(page.locator("#ai-label")).to_contain_text("Gemini")
 
@@ -165,12 +229,14 @@ def check(port, live=False):
 
 
 if __name__ == "__main__":
-    live = "--live-gemini" in sys.argv
+    live = "--live-gemini" in sys.argv or "--live-action" in sys.argv
     if live:
         os.environ.update(AI_PROVIDER="gemini", OPENAI_API_KEY="")
     else:
         os.environ.update(AI_PROVIDER="gemini", OPENAI_API_KEY="", GEMINI_API_KEY="")
-    with socket.socket() as sock:
+    import actions
+    with socket.socket() as sock, tempfile.TemporaryDirectory() as temp:
+        actions.DB = Path(temp) / "test.sqlite3"
         sock.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config("main:app", log_level="warning"))
         thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)

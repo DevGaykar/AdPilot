@@ -3,6 +3,9 @@ import io
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import Literal
+
+import actions
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
@@ -17,6 +20,7 @@ from providers import provider
 from agent import Findings, Turn, run_agent, usage
 
 app = FastAPI(title="AdPilot")
+app.include_router(actions.router)
 
 
 @app.get("/api/v1/provider")
@@ -118,6 +122,18 @@ def read_upload(file):
 
 CAMPAIGN_FIELDS = {"day", "campaign", "impressions", "clicks", "cost_inr",
                    "conversions", "conversion_value_inr"}
+
+
+@app.post("/api/v1/actions")
+def create_plan(file: UploadFile, kind: Literal["campaigns", "terms"], as_of: date,
+                target: Decimal = Query(Decimal(300), gt=0, le=100000000, decimal_places=2),
+                lag: int = Query(7, ge=0, le=365)):
+    raw = read_upload(file)
+    if kind == "campaigns":
+        snapshot = parse_csv(raw, CAMPAIGN_FIELDS, performance, as_of, lag)
+    else:
+        snapshot = report(raw, as_of, target, lag)
+    return actions.save(kind, raw, file.filename or kind, as_of, target, lag, snapshot)
 
 
 @app.get("/api/v1/campaigns/demo")

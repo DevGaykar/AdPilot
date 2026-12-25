@@ -3,6 +3,43 @@
 Run `uv run uvicorn main:app --reload` and open [AdPilot](http://127.0.0.1:8000/).
 The dashboard runs locally with no frontend build or API key required.
 
+### Action Center
+
+Open [Action Center](http://127.0.0.1:8000/#actions) and choose **Save plan**
+to try the full workflow with demo data. Use **Upload CSV** for your own report.
+Campaigns and search terms use independent plans. Saving identical file bytes,
+report type, cutoff, CPA target and lag reopens the original decisions.
+
+1. Select a priority in the queue. **View saved report** shows the source
+   metrics even after a restart. Campaign plans use mature days only.
+2. Review the local suggestion and evidence. **Get AI review** optionally
+   sends unnamed metrics and a standard action description to the chosen
+   provider. Each attempt uses one Copilot call. **Use AI draft** opens the
+   proposed experiment and stop condition for editing. Confirm to save the edit.
+3. Approve or reject the plan for that action. Reopen a decision to change
+   it before implementation. Export approved, implemented and measured
+   actions as CSV. AdPilot never posts changes to advertising accounts.
+4. After making the change yourself, select **Mark implemented**. Record
+   follow-up spend and conversions from a comparable period with **Log results**.
+   The displayed CPA comparison is observational. The history preserves
+   earlier measurements, edits and decisions with UTC timestamps.
+
+Campaign health is the share of mature spend on campaigns at or below target
+CPA. High priority covers flagged zero-conversion campaigns, flagged CPA at
+least twice target and a latest mature day at least 50% above the previous
+seven consecutive days' nonzero average. Other above-target and growth tests
+are medium priority. Search term plans identify exact-match negative candidates
+for manual review. Spend flagged for review is not a savings forecast.
+
+Saved plans live in the local SQLite file `.adpilot.sqlite3` beside the server.
+It contains report metrics, names, search terms, decisions, notes and AI reviews
+in plaintext. Raw CSV files and API keys are excluded. Keep the server on
+localhost. Anyone with access to this unauthenticated instance can read or change
+the same plans. **Delete plan** removes the report and its linked records.
+The browser test uses a separate temporary database. To test one Gemini review
+with synthetic metrics, run
+`uv run --locked --with playwright python check_dashboard.py --live-action`.
+
 ### Choose an AI provider
 
 Gemini is the default for optional AI features. Without a key, AdPilot uses
@@ -65,7 +102,7 @@ Review AI interpretations against the tables. They can be wrong.
 `COPILOT_DAILY_CALLS` defaults to 20 attempted model calls across all tabs per
 UTC day. Set it to 0 to disable Copilot cloud requests. The counter uses
 `.copilot-usage.sqlite3` and persists across restarts. It includes failed
-attempts and the original classification endpoint. Standalone Insights
+attempts, Action Center reviews and the original classification endpoint. Standalone Insights
 and Budget Lab reviews have separate calls outside this cap. The counter
 does not measure provider credits or enforce billing limits.
 
@@ -124,7 +161,8 @@ Use **Upload CSV** to replace either report. Adjust its cutoff, target and lag
 in report settings. The cutoff validates the export and determines conversion
 age. Overview includes recent rows while insights use mature rows only.
 Files stay in tab memory and are posted to the local API for analysis.
-Reload to clear both reports or choose **Restore demo** for one report.
+Reload to clear both temporary reports or choose **Restore demo** for one report.
+These actions leave explicitly saved Action Center plans intact.
 
 Run `uv run python -m unittest` for backend tests. On a machine with Microsoft
 Edge, run `uv run --with playwright python check_dashboard.py` for the browser
