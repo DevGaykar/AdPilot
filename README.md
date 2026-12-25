@@ -3,6 +3,41 @@
 Run `uv run uvicorn main:app --reload` and open [AdPilot](http://127.0.0.1:8000/).
 The dashboard runs locally with no frontend build or API key required.
 
+### Try the Budget Lab
+
+Open [Budget lab](http://127.0.0.1:8000/#budget) with the synthetic data.
+Set the period budget to ₹50,000, choose **Maximize ROAS** and select
+**Aggressive**. Compare the estimates to the same ₹50,000 distributed by
+historical spend share. Drag Brand Search down to see how the other campaigns
+absorb its budget. **Optimize** releases that constraint. **Export CSV**
+downloads the scenario for review. Switching tabs resets the simulation.
+
+The simulator runs in your browser using mature campaign totals from the
+insights endpoint. Use up to 500 campaigns and a whole-rupee period budget
+from ₹1 to ₹10 billion. Choose a period comparable to the mature data.
+Baseline shares use largest-remainder rounding. The change limits of 10%,
+25% or 40% apply to each rounded baseline, not to historical spend.
+Low-evidence shares stay fixed. Reallocation requires 20 clicks, three
+conversions, positive spend and positive historical value for the objective.
+
+The model scales historical conversions and revenue by the square root of
+scenario spend divided by historical spend, with zero contribution for
+zero historical spend. This is an illustrative diminishing-returns assumption.
+It has not been calibrated to auction data. Campaigns are treated independently.
+Sample labels describe evidence volume and carry no statistical confidence level.
+The optimizer selects incremental rupees by marginal modeled gain within
+each limit. With fixed spend, maximizing conversions also minimizes CPA.
+Maximizing ROAS instead prioritizes revenue. Verify forecasts with a controlled
+experiment before making account changes.
+
+**Explain with AI** calls `POST /api/v1/campaigns/budget-review` only on request.
+The model receives the objective, limit and up to five largest changes by
+row number with historical spend, conversions and revenue. It provides
+commentary only. Keep this unauthenticated server local, especially when
+using a paid key. Without a key, simulation and export still work.
+
+Run `node --test test_optimizer.js` for the allocation tests using Node.js 22+.
+
 ### Demo walkthrough
 
 1. In **Overview**, switch the daily trend from spend to ROAS. Hover or touch

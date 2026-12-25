@@ -44,6 +44,7 @@ const metrics = [
   ["roas", "ROAS", multiple, "trend"],
 ];
 const pages = {
+  budget: ["Budget simulator", "Explore a new allocation before changing spend. No ad accounts are modified."],
   overview: [
     "Overview",
     "Track spend, conversions and return across your campaigns.",
@@ -458,6 +459,7 @@ function render() {
           ? terms(data)
           : '<div id="review"></div>';
   if (page === "insights") insights(c);
+  if (page === "budget") simulator(c);
   if ($("metric")) {
     $("metric").onchange = (e) => {
       chartMetric = Number(e.target.value);

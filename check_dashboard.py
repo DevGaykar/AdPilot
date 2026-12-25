@@ -46,10 +46,32 @@ def check(port):
         page.click("#settings")
         page.click("#reset")
         expect(page.locator(".reviews section")).to_have_count(4)
+        page.click('a[href="#budget"]')
+        expect(page.locator(".allocation")).to_have_count(4)
+        page.fill("#budget", "0")
+        expect(page.locator("#scenario")).to_be_hidden()
+        page.fill("#budget", "50000")
+        page.select_option("#goal", "roas")
+        page.select_option("#risk", "40")
+        expect(page.locator("#allocated")).to_contain_text("50,000")
+        slider = page.locator(".allocation input:enabled").first
+        slider.press("End")
+        assert sum(map(int, page.locator(".allocation input").evaluate_all(
+            "inputs => inputs.map(el => el.value)"))) == 50000
+        page.click("#opt")
+        page.click("#explain")
+        expect(page.locator("#explanation")).to_contain_text("key missing")
+        with page.expect_download() as event:
+            page.click("#download")
+        assert "Brand Search" in event.value.path().read_text(encoding="utf-8")
+        if os.getenv("BUDGET_SCREENSHOT"):
+            page.screenshot(path=os.environ["BUDGET_SCREENSHOT"], full_page=True)
         page.set_viewport_size({"width": 375, "height": 812})
-        for section in ["overview", "terms", "campaigns", "insights"]:
+        for section in ["overview", "terms", "campaigns", "insights", "budget"]:
             page.click(f'nav a[href="#{section}"]')
             expect(page.locator("nav .active")).to_have_attribute("href", "#" + section)
+            if section == "budget":
+                expect(page.locator(".allocation")).to_have_count(4)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert not errors, errors
         browser.close()
