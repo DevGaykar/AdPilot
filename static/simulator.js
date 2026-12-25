@@ -1,4 +1,5 @@
 async function simulator(c) {
+  delete c.activePlan;
   const host = $("review");
   host.textContent = "Checking mature spend…";
   try {
@@ -33,12 +34,19 @@ async function simulator(c) {
  <p>Estimated conversions and revenue equal historical outcomes × √(planned spend / historical spend). Zero spend contributes zero. This illustrative curve assumes diminishing returns. Large changes are especially uncertain. These estimates are not guarantees.</p>
  <p>Limits apply to the scaled baseline. Fewer than 20 clicks, fewer than 3 conversions or missing positive spend or goal value locks that share. At fixed spend, minimizing CPA and maximizing conversions give the same plan.</p></details>`;
     $("budget").value = Math.max(1, Math.round(total));
+    if (c.pendingPlan) {
+      $("budget").value = c.pendingPlan.budget;
+      $("goal").value = c.pendingPlan.goal;
+      $("risk").value = c.pendingPlan.limit;
+      delete c.pendingPlan;
+    }
     let plan,
       amounts,
       goal,
       limit,
       revision = 0;
     function build() {
+      delete c.activePlan;
       revision++;
       const budget = $("budget").valueAsNumber;
       const valid = $("budget").checkValidity();
@@ -77,6 +85,14 @@ async function simulator(c) {
           plan.map((p) => p.base),
         ),
         after = project(plan, amounts);
+      c.activePlan = {
+        before,
+        after,
+        goal,
+        limit,
+        budget: sum(amounts),
+        changes: plan.map((p, i) => [p.r.campaign, amounts[i] - p.base]),
+      };
       const formats = [num, money, multiple];
       $("outcomes").innerHTML = ["Conversions", "CPA", "ROAS"]
         .map((label, i) => {

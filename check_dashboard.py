@@ -17,6 +17,35 @@ def check(port):
         page.set_default_timeout(4000)
         page.goto(f"http://127.0.0.1:{port}/")
         expect(page.locator(".kpi")).to_have_count(4)
+        page.click("#ask")
+
+        def ask(message, expected):
+            page.fill("#question", message)
+            page.click("#send")
+            expect(page.locator("#messages article").last).to_contain_text(expected)
+
+        ask("Which campaign has the highest ROAS?", "Brand Search")
+        ask("What is its CPA?", "Brand Search")
+        if os.getenv("COPILOT_SCREENSHOT"):
+            page.screenshot(path=os.environ["COPILOT_SCREENSHOT"])
+        ask("Where am I wasting search spend?", "1,300")
+        page.check("#ai-chat")
+        ask("Summarize performance", "No API key")
+        page.route("**/api/v1/copilot", lambda route: route.fulfill(json={
+            "status": "completed", "intent": {"topic": "rank", "metric": "cpa_inr",
+                                              "ascending": True, "follow_up": False}}))
+        ask("Who acquires customers most efficiently?", "AI interpreted")
+        expect(page.locator("#messages article").last).to_contain_text("134.79")
+        page.unroute("**/api/v1/copilot")
+        page.uncheck("#ai-chat")
+        ask("Simulate ₹50,000 for conversions", "50,000")
+        ask("What about aggressive?", "±40%")
+        ask("And for ROAS?", "for ROAS")
+        page.locator("#messages article button").last.click()
+        expect(page.locator("#budget")).to_have_value("50000")
+        expect(page.locator("#risk")).to_have_value("40")
+        expect(page.locator("#goal")).to_have_value("roas")
+        page.click('nav a[href="#overview"]')
         if os.getenv("DASHBOARD_SCREENSHOT"):
             page.screenshot(path=os.environ["DASHBOARD_SCREENSHOT"])
         page.select_option("#metric", "3")
@@ -35,6 +64,9 @@ def check(port):
         page.fill("#cutoff", "2026-12-19")
         page.click("#submit")
         expect(page.locator("#source")).to_have_text("demo.csv")
+        page.click("#ask")
+        expect(page.locator("#messages article")).to_have_count(0)
+        page.click("#close-chat")
         page.click('a[href="#insights"]')
         page.click("#generate")
         expect(page.locator("#review")).to_contain_text("key missing")
@@ -56,6 +88,11 @@ def check(port):
         expect(page.locator("#allocated")).to_contain_text("50,000")
         slider = page.locator(".allocation input:enabled").first
         slider.press("End")
+        pinned = slider.input_value()
+        page.click("#ask")
+        ask("Explain my current plan", "Your ₹50,000 plan shifts")
+        page.locator("#messages article button").last.click()
+        expect(slider).to_have_value(pinned)
         assert sum(map(int, page.locator(".allocation input").evaluate_all(
             "inputs => inputs.map(el => el.value)"))) == 50000
         page.click("#opt")
@@ -73,6 +110,11 @@ def check(port):
             if section == "budget":
                 expect(page.locator(".allocation")).to_have_count(4)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.click("#ask")
+        ask("Compare Running Shoes and Brand Search", "Brand Search")
+        assert page.locator("#chat").evaluate("el => el.scrollWidth <= el.clientWidth")
+        page.click("#clear-chat")
+        expect(page.locator("#messages article")).to_have_count(0)
         assert not errors, errors
         browser.close()
 

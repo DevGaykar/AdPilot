@@ -9,6 +9,8 @@
     <script defer src="/static/optimizer.js"></script>
     <script defer src="/static/simulator.js"></script>
     <script defer src="/static/app.js"></script>
+    <link rel="stylesheet" href="/static/copilot.css" />
+    <script defer src="/static/copilot.js"></script>
   </head>
   <body>
     <header>
@@ -26,6 +28,9 @@
           ><a href="#insights" data-icon="spark">AI insights</a>
           <a href="#budget" data-icon="trend">Budget lab</a>
         </nav>
+        <button id="ask" class="primary" data-icon="spark" disabled>
+          Copilot
+        </button>
         <button
           id="settings"
           aria-label="Report settings"
@@ -102,6 +107,39 @@
           <button type="button" id="reset">Restore demo</button
           ><button id="submit" class="primary">Apply</button>
         </div>
+      </form>
+    </dialog>
+    <dialog id="chat" aria-labelledby="chat-title">
+      <div class="row chat-head">
+        <h2 id="chat-title" class="legend" data-icon="spark">
+          Marketing Copilot
+        </h2>
+        <button id="clear-chat">New chat</button>
+        <button id="close-chat" aria-label="Close Copilot">×</button>
+      </div>
+      <div id="chat-source"></div>
+      <div id="messages" role="log" aria-live="polite"></div>
+      <form id="compose">
+        <div id="prompts"></div>
+        <div class="entry">
+          <input
+            id="question"
+            aria-label="Ask Copilot"
+            placeholder="Ask about your marketing data…"
+            maxlength="500"
+            required
+            autocomplete="off"
+          />
+          <button class="primary" id="send">Send</button>
+        </div>
+        <label
+          ><input type="checkbox" id="ai-chat" /> Use OpenAI to interpret
+          questions</label
+        >
+        <p>
+          Optional. Sends your typed question and previous topic and metric.
+          Charges may apply. Leave out private information.
+        </p>
       </form>
     </dialog>
   </body>

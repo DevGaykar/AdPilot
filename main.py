@@ -12,14 +12,23 @@ from audit import audit
 from campaigns import performance
 from insights import recommend
 from budget_review import explain, Scenario
+from copilot import interpret, Question
 
 app = FastAPI(title="AdPilot")
+
+
+@app.post("/api/v1/copilot")
+def copilot(query: Question):
+    """Opt-in question interpretation. No CSV or conversation transcript required."""
+    return interpret(query)
 
 
 @app.post("/api/v1/campaigns/budget-review")
 def budget_review(scenario: Scenario):
     """Optional AI commentary on anonymous scenario inputs."""
     return explain(scenario)
+
+
 LIMIT = 2_000_000
 ROOT = Path(__file__).resolve().parent
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")

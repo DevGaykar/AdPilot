@@ -3,6 +3,30 @@
 Run `uv run uvicorn main:app --reload` and open [AdPilot](http://127.0.0.1:8000/).
 The dashboard runs locally with no frontend build or API key required.
 
+### Ask Marketing Copilot
+
+Open **Copilot** from the dashboard header. On the demo reports, try this conversation.
+
+1. Ask “Which campaign has the highest ROAS?” and follow up with “What is its CPA?”
+2. Ask “Where am I wasting search spend?” to see the separate search term audit.
+3. Ask “Simulate ₹50,000 for conversions”, then “What about aggressive?” and
+   “And for ROAS?” Choose **Open Budget Lab** to inspect the resulting allocation.
+4. Adjust a slider and ask “Explain my current plan” while Budget Lab is open.
+
+Local mode matches common English questions and full campaign names. Rankings
+use all reported days. Recommendations and simulations respect conversion lag.
+Each answer shows its report source. The conversation stays in tab memory and
+clears on a report change, reload or **New chat**. Copilot uses the previous
+answer for follow-ups. It does not modify advertising accounts.
+
+**Use OpenAI to interpret questions** is off by default. When enabled, the
+dashboard posts your question and previous topic and metric to
+`POST /api/v1/copilot`. The server uses the configured OpenAI model to classify
+the request. Campaign names typed into the question are included. No report
+rows or chat transcript are attached. AdPilot calculates the answer from
+report data and falls back to local interpretation if AI is unavailable.
+Use a local server and avoid entering confidential information.
+
 ### Try the Budget Lab
 
 Open [Budget lab](http://127.0.0.1:8000/#budget) with the synthetic data.

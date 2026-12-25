@@ -140,6 +140,7 @@ async function load(kind, config) {
   }
   const data = await post(kind === "terms" ? "analyze" : "campaigns", config);
   state[kind] = { ...config, data };
+  document.dispatchEvent(new Event("reportloaded"));
 }
 const currentKind = () => (page === "terms" ? "terms" : "campaigns");
 function fields() {
@@ -435,6 +436,7 @@ function render() {
   page = Object.hasOwn(pages, hash) ? hash : "overview";
   const c = state[currentKind()];
   if (!c) return;
+  $("ask").disabled = false;
   document
     .querySelectorAll("nav a")
     .forEach((a) => a.classList.toggle("active", a.hash === "#" + page));
