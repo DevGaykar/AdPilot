@@ -98,7 +98,7 @@ async function answerQuestion(q, query, prev, names) {
     t = state.terms;
   const { topic, metric, ascending, follow_up } = query;
   const [label, fmt] = measures[metric];
-  const rows = c.data.campaigns;
+  const rows = c.data.campaigns ?? [];
   const selected = names.length
     ? names
     : follow_up && !/which campaigns|all campaigns/.test(q)
@@ -392,12 +392,29 @@ const toolTitles = {
 };
 function renderTool(answer) {
   const t = answer.table;
+  const title = toolTitles[answer.topic];
   const grid = t
-    ? `<div class="agent-grid"><table><thead><tr>${t.headers.map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${t.rows.map((row) => "<tr>" + row.map((x) => "<td>" + escapeText(x) + "</td>").join("") + "</tr>").join("")}</tbody></table></div>`
+    ? `<div class="agent-grid" role="region" aria-label="${title} evidence" tabindex="0">
+      <table aria-label="${title} evidence">
+        <thead><tr>${t.headers.map((header) => `<th scope="col">${escapeText(header)}</th>`).join("")}</tr></thead>
+        <tbody>${t.rows.map(([label, ...values]) => `<tr><th scope="row">${escapeText(label)}</th>
+          ${values.map((value) => `<td>${escapeText(value)}</td>`).join("")}</tr>`).join("")}</tbody>
+      </table>
+    </div>`
     : "";
-  return `<section class="tool"><strong>${toolTitles[answer.topic]}</strong><small>${escapeText(answer.scope)}</small><p>${escapeText(answer.text)}</p>
- ${grid}${answer.items.map(([k, v]) => `<div class="row"><span>${escapeText(k)}</span><b>${escapeText(v)}</b></div>`).join("")}
- <small>${escapeText(answer.source.demo ? "Demo" : answer.source.file.name)} · ${answer.source.as_of}</small><button>Open ${answer.link === "budget" ? "Budget Lab" : pages[answer.link][0]} →</button></section>`;
+  const evidence = answer.items.length
+    ? `<dl class="tool-evidence">${answer.items.map(([label, value]) => `<div><dt>${escapeText(label)}</dt><dd>${escapeText(value)}</dd></div>`).join("")}</dl>`
+    : "";
+  const destination = answer.link === "budget" ? "Budget Lab" : pages[answer.link][0];
+  return `<section class="tool">
+    <h3>${title}</h3>
+    <small class="tool-source">${escapeText(answer.scope)}<br>
+      ${escapeText(answer.source.demo ? "Demo data" : answer.source.file.name)} · As of ${reportDate(answer.source)}
+    </small>
+    <p class="tool-answer">${escapeText(answer.text)}</p>
+    ${evidence}${grid}
+    <button type="button">Open ${destination} →</button>
+  </section>`;
 }
 function openTool(answer, chat) {
   if (answer.link === "budget" && !answer.live)
@@ -451,7 +468,14 @@ function renderAdvice(data, campaigns) {
         (token, i) => campaigns[Number(i) - 1]?.campaign ?? token,
       ),
     );
-  return `<div class="agent-summary"><p>${named(data.insight)}</p><p><b>Next step</b> · ${named(data.next_step)}</p><p><b>Watch for</b> · ${named(data.caution)}</p></div>`;
+  return `<section class="agent-summary">
+    <h3>AI assessment</h3>
+    <p>${named(data.insight)}</p>
+    <dl class="advice-details">
+      <div><dt>Next step</dt><dd>${named(data.next_step)}</dd></div>
+      <div><dt>Watch for</dt><dd>${named(data.caution)}</dd></div>
+    </dl>
+  </section>`;
 }
 
 {
@@ -489,7 +513,7 @@ function renderAdvice(data, campaigns) {
     history = [];
     input.value = "";
     $("send").disabled = false;
-    log.innerHTML = `<div class="greeting">${icon("spark")}<h2>What would you like to explore?</h2><p>Compare results, find spend to review or test a new budget. Answers use reports in this tab.</p></div>`;
+    log.innerHTML = `<div class="greeting"><h2>What would you like to explore?</h2><p>Compare results, find spend to review or test a new budget. Answers use reports in this tab.</p></div>`;
     prompts(starters);
   }
   function source(c) {
@@ -528,7 +552,7 @@ function renderAdvice(data, campaigns) {
     if (!raw || $("send").disabled) return;
     const current = revision;
     const q = raw.toLowerCase(),
-      names = campaignNames(q, state.campaigns.data.campaigns);
+      names = campaignNames(q, state.campaigns.data.campaigns ?? []);
     let query = classifyQuestion(q, prev, names.length),
       mode = "Local";
     const question = document.createElement("div"),
@@ -590,7 +614,7 @@ function renderAdvice(data, campaigns) {
         answers.push(answer);
       }
       let commentary = "";
-      const campaigns = state.campaigns.data.campaigns;
+      const campaigns = state.campaigns.data.campaigns ?? [];
       if (
         planned &&
         full &&
@@ -628,7 +652,7 @@ function renderAdvice(data, campaigns) {
       const caveat = /return on investment|\broi\b/.test(q)
         ? "<p>ROAS measures revenue per rupee of ad spend. Profit ROI needs margins and other costs, which this report lacks.</p>"
         : "";
-      reply.innerHTML = `<small>${mode} · ${answers.length} ${answers.length === 1 ? "analysis" : "analyses"}</small>${caveat}${commentary}${answers.map(renderTool).join("")}`;
+      reply.innerHTML = `<small class="reply-mode">${mode} · ${answers.length} ${answers.length === 1 ? "analysis" : "analyses"}</small>${caveat}${commentary}${answers.map(renderTool).join("")}`;
       reply
         .querySelectorAll("button")
         .forEach((b, i) => (b.onclick = () => openTool(answers[i], chat)));

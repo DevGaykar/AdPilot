@@ -27,8 +27,14 @@ def check_actions(page, live=False):
     page.click('nav a[href="#actions"]')
     page.click("#save-plan")
     expect(page.locator(".task")).to_have_count(4)
+    expect(page.locator(".decision-next")).to_contain_text("approve, revise or reject")
+    page.locator(".task").nth(1).click()
+    expect(page.locator(".task").nth(1)).to_be_focused()
+    page.locator(".task").first.click()
+    expect(page.locator(".task").first).to_have_attribute("aria-pressed", "true")
     page.click("#snapshot summary")
     expect(page.locator("#snapshot-data tbody tr")).to_have_count(4)
+    expect(page.locator("#snapshot-data tbody tr").first).to_contain_text("₹")
     page.click("#snapshot summary")
     page.click("#action-ai")
     if live:
@@ -41,6 +47,8 @@ def check_actions(page, live=False):
     expect(page.locator("#plan-error")).to_contain_text("not configured")
     page.click('[data-event="edit"]')
     page.fill("#decision textarea", "Inspect intent before testing bids.")
+    page.locator(".task").first.click()
+    expect(page.locator("#decision textarea")).to_have_value("Inspect intent before testing bids.")
     page.click("#decision .primary")
     expect(page.locator(".instructions")).to_contain_text("Inspect intent")
     page.click('[data-event="approve"]')
@@ -48,6 +56,7 @@ def check_actions(page, live=False):
     expect(page.locator("#export-plan")).to_be_visible()
     page.reload()
     expect(page.locator("#task-details .badge")).to_have_text("Approved")
+    expect(page.locator(".decision-next")).to_contain_text("Make the change in your ad account")
     check_pdf(page, "#plan-pdf", "saved", "Inspect intent before testing bids")
     with page.expect_download() as download:
         page.click("#export-plan")
@@ -68,6 +77,8 @@ def check_actions(page, live=False):
     expect(page.locator("#task-details")).to_contain_text("exact-match")
     check_pdf(page, "#plan-pdf", "terms-plan", "Review negative keyword")
     page.set_viewport_size({"width": 375, "height": 812})
+    page.locator(".task").first.click()
+    expect(page.locator("#task-details")).to_be_focused()
     page.click('[data-event="reject"]')
     page.click("#decision .primary")
     expect(page.locator("#task-details .badge")).to_have_text("Rejected")
@@ -85,11 +96,16 @@ def check_ads(page):
     page.click("#ads-open")
     expect(page.locator("#ads-info")).to_contain_text("GOOGLE_ADS_CUSTOMER_ID")
     page.click("#ads-sample")
+    expect(page.get_by_role("dialog", name="Import from Google Ads")).to_be_visible()
+    expect(page.locator("#ads-sample")).to_have_attribute("aria-pressed", "true")
+    if os.getenv("ADS_DIALOG_SCREENSHOT"):
+        page.screenshot(path=os.environ["ADS_DIALOG_SCREENSHOT"])
     page.select_option("#ads-period", "14")
     page.click("#ads-submit")
     expect(page.locator("#ads-source")).to_contain_text("42 campaign rows")
-    expect(page.locator("tbody tr")).to_have_count(3)
-    expect(page.locator("tbody")).to_contain_text("Road running [101]")
+    expect(page.locator("#status")).to_contain_text("Sample campaign and search term reports imported")
+    expect(page.locator(".table tbody tr")).to_have_count(3)
+    expect(page.locator(".table tbody")).to_contain_text("Road running [101]")
     page.click("#ask")
     page.fill("#question", "What is the CPA for Road running?")
     page.click("#send")
@@ -99,7 +115,7 @@ def check_ads(page):
         page.screenshot(path=os.environ["ADS_SCREENSHOT"])
     check_pdf(page, "#pdf-report", "google-ads", "Road running")
     page.click('nav a[href="#terms"]')
-    expect(page.locator("tbody")).to_contain_text("free running guide")
+    expect(page.get_by_role("rowheader", name="free running guide", exact=True)).to_be_visible()
     page.click('nav a[href="#budget"]')
     expect(page.locator(".allocation")).to_have_count(3)
     page.click("#ads-open")
@@ -129,6 +145,7 @@ def check_ads(page):
         "terms": {"csv": "", "count": 0}}))
     page.click("#ads-submit")
     expect(page.locator("#ads-source")).to_contain_text("Example")
+    expect(page.locator(".spend-review")).to_contain_text("Unavailable")
     page.click('nav a[href="#terms"]')
     expect(page.locator("#content")).to_contain_text("no visible search terms")
     expect(page.locator("#pdf-report")).to_be_hidden()
@@ -136,6 +153,109 @@ def check_ads(page):
     page.goto(page.url.split("#")[0]+"#overview")
     page.reload()
     expect(page.locator(".kpi")).to_have_count(4)
+
+
+def check_overview(page):
+    review = page.locator(".spend-review")
+    expect(review).to_contain_text("₹1,300")
+    expect(review).to_contain_text("Demo data")
+    expect(review).to_contain_text("19/12/2026")
+    review.get_by_role("link", name="Review search terms").click()
+    expect(page.get_by_role("heading", name="Spend to review · ₹1,300")).to_be_visible()
+    page.click('nav a[href="#overview"]')
+    page.get_by_text("View daily values", exact=True).click()
+    daily = page.get_by_role("table", name="Total spend by reported day")
+    expect(daily.locator("tbody tr")).to_have_count(14)
+    page.select_option("#metric", "3")
+    expect(page.get_by_role("table", name="ROAS by reported day")).to_be_visible()
+    page.select_option("#metric", "0")
+    page.get_by_text("View daily values", exact=True).click()
+
+
+def check_analytics(page):
+    page.click('nav a[href="#campaigns"]')
+    page.fill("#filter", "  BRAND ")
+    expect(page.locator("#filter-count")).to_have_text("1 of 4 rows")
+    expect(page.locator(".analytics-table tbody tr:visible")).to_contain_text("Brand Search")
+    page.fill("#filter", "nothing matches this")
+    expect(page.locator(".table-empty")).to_be_visible()
+    page.click("#clear-filter")
+    expect(page.locator("#filter")).to_be_focused()
+    expect(page.locator("#filter-count")).to_have_text("4 of 4 rows")
+    if os.getenv("CAMPAIGNS_SCREENSHOT"):
+        page.mouse.move(0, 0)
+        page.screenshot(path=os.environ["CAMPAIGNS_SCREENSHOT"])
+
+    page.click('nav a[href="#terms"]')
+    page.select_option("#action-filter", "Review intent")
+    expect(page.locator(".analytics-table tbody tr:visible")).to_have_count(2)
+    page.fill("#filter", "running")
+    expect(page.locator(".analytics-table tbody tr:visible")).to_contain_text("running shoe repair")
+    expect(page.locator("#filter-count")).to_contain_text("1 of")
+    page.click("#clear-filter")
+    expect(page.locator("#action-filter")).to_have_value("")
+    expect(page.locator(".table-empty")).to_be_hidden()
+
+    page.set_viewport_size({"width": 375, "height": 812})
+    for route in ("campaigns", "terms"):
+        page.click(f'nav a[href="#{route}"]')
+        title = "Campaign performance" if route == "campaigns" else "Spend to review · ₹1,300"
+        expect(page.get_by_role("table", name=title)).to_be_visible()
+        scroll = page.get_by_role("region", name="Scrollable report table")
+        scroll.focus()
+        assert scroll.evaluate("""region => {
+            region.scrollLeft = 0;
+            const first = region.querySelector('tbody th');
+            const before = first.getBoundingClientRect().left;
+            region.scrollLeft = region.scrollWidth;
+            const pinned = Math.abs(first.getBoundingClientRect().left - before) < 2;
+            const scrolled = region.scrollLeft > 0;
+            region.scrollLeft = 0;
+            return pinned && scrolled && document.documentElement.scrollWidth <= innerWidth;
+        }""")
+    if os.getenv("TERMS_MOBILE_SCREENSHOT"):
+        page.evaluate("document.activeElement.blur(); window.scrollTo(0, 0)")
+        page.mouse.move(0, 0)
+        page.screenshot(path=os.environ["TERMS_MOBILE_SCREENSHOT"], full_page=True)
+    page.set_viewport_size({"width": 1360, "height": 950})
+    page.click('nav a[href="#overview"]')
+
+
+def check_enlarged_navigation(page):
+    page.set_viewport_size({"width": 768, "height": 850})
+    page.locator("html").evaluate("el => el.style.fontSize = '200%'")
+    assert page.evaluate("""() => document.documentElement.scrollWidth <= innerWidth &&
+        document.querySelector("nav").scrollWidth <= document.querySelector("nav").clientWidth
+    """)
+    expect(page.locator('nav a[href="#actions"]')).to_be_in_viewport()
+    page.locator("html").evaluate("el => el.style.removeProperty('font-size')")
+    page.set_viewport_size({"width": 1360, "height": 950})
+
+
+def check_foundation(page):
+    """Check the shared type, navigation and figures across layout breakpoints."""
+    assert page.evaluate("""async () => {
+        const fonts = await document.fonts.load('660 30px "Public Sans"');
+        return fonts.length > 0 && fonts.every(font => font.status === 'loaded');
+    }""")
+    page.keyboard.press("Tab")
+    expect(page.locator(".skip-link")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.locator("main")).to_be_focused()
+    page.evaluate("document.activeElement.blur(); window.scrollTo(0, 0)")
+    expect(page.locator("nav [aria-current=page]")).to_have_attribute("href", "#overview")
+    for width in (320, 375, 560, 561, 768, 851, 941, 1051, 1261, 1360):
+        page.set_viewport_size({"width": width, "height": 950})
+        assert page.evaluate("""() => {
+            const nav = document.querySelector('nav');
+            return document.documentElement.scrollWidth <= innerWidth &&
+                nav.scrollWidth <= nav.clientWidth &&
+                [...document.querySelectorAll('.kpi, .tools button, .bar, .spend-review, .spend-breakdown')].every(
+                    el => el.scrollWidth <= el.clientWidth
+                );
+        }"""), f"Overflow at {width}px"
+        if width == 375 and os.getenv("MOBILE_SCREENSHOT"):
+            page.screenshot(path=os.environ["MOBILE_SCREENSHOT"])
 
 
 def check(port, live=False):
@@ -152,6 +272,10 @@ def check(port, live=False):
             browser.close()
             return
         if not live:
+            check_foundation(page)
+            check_enlarged_navigation(page)
+            check_overview(page)
+            check_analytics(page)
             check_ads(page)
             check_actions(page)
             check_pdf(page, "#pdf-report", "overview", "47,727")
@@ -195,6 +319,11 @@ def check(port, live=False):
         ask("Who acquires customers most efficiently?", "AI review")
         expect(page.locator("#messages article").last).to_contain_text("134.79")
         expect(page.locator(".agent-summary")).to_contain_text("Study Brand Search")
+        expect(page.get_by_role("heading", name="AI assessment")).to_be_visible()
+        expect(page.locator(".agent-summary")).to_contain_text("Check demand.")
+        expect(page.locator(".tool-source").last).to_contain_text("As of")
+        if os.getenv("AI_COPILOT_SCREENSHOT"):
+            page.screenshot(path=os.environ["AI_COPILOT_SCREENSHOT"])
         assert "Brand Search" not in str(evidence)
         page.select_option("#depth", "lite")
         ask("Best CPA?", "tool plan")
@@ -225,20 +354,63 @@ def check(port, live=False):
         expect(page.locator(".table h2")).to_contain_text("1,300")
         check_pdf(page, "#pdf-report", "terms", "1,300")
         page.click("#upload")
+        expect(page.get_by_role("dialog", name="Upload CSV")).to_be_visible()
+        expect(page.locator("#submit")).to_have_text("Upload and analyze")
+        if os.getenv("UPLOAD_SCREENSHOT"):
+            page.set_viewport_size({"width": 375, "height": 812})
+            assert page.locator("#report-dialog").evaluate("el => el.scrollWidth <= el.clientWidth")
+            page.screenshot(path=os.environ["UPLOAD_SCREENSHOT"])
+            page.set_viewport_size({"width": 1360, "height": 950})
         page.set_input_files("#file", "campaign_demo.csv")
         page.click("#submit")
         expect(page.locator("#error")).to_contain_text("Check CSV")
+        expect(page.locator("#error")).to_be_focused()
+        expect(page.locator("#submit")).to_be_enabled()
         page.set_input_files("#file", "demo.csv")
         page.fill("#cutoff", "2026-12-19")
         page.check("#auto-pdf")
         check_pdf(page, "#submit", "auto-terms", "running shoe repair")
         expect(page.locator("#source")).to_have_text("demo.csv")
+        expect(page.locator("#status")).to_have_text("PDF download started.")
+        page.click("#settings")
+        expect(page.get_by_role("dialog", name="Report settings")).to_be_visible()
+        expect(page.locator("#picker")).to_be_hidden()
+        expect(page.locator("#submit")).to_have_text("Save settings")
+        page.click("#submit")
+        expect(page.locator("#status")).to_have_text("Search terms settings saved.")
         page.click("#ask")
         expect(page.locator("#messages article")).to_have_count(0)
         page.click("#close-chat")
         page.click('a[href="#insights"]')
         page.click("#generate")
         expect(page.locator("#review")).to_contain_text("key missing")
+        first = page.locator(".insight-card").first
+        expect(first).to_contain_text("CPA above target")
+        expect(first).to_contain_text("What to do next")
+        expect(first).to_contain_text("CPA / target")
+
+        def complete_insights(route):
+            response = route.fetch()
+            result = response.json()
+            result["ai_status"] = "completed"
+            flagged = next(row for row in result["recommendations"]
+                           if row["signal"] == "above_target")
+            flagged["ai"] = {
+                "hypothesis": "Check whether the landing page matches the query.",
+                "experiment": "Test a more relevant landing page.",
+                "success_check": "Compare CPA after the conversion lag.",
+            }
+            route.fulfill(response=response, json=result)
+
+        page.route("**/campaigns/insights?*use_ai=true", complete_insights)
+        page.click("#generate")
+        expect(page.locator("#insight-status")).to_contain_text("AI review complete")
+        expect(page.locator(".insight-ai")).to_contain_text("How to measure success")
+        expect(page.locator(".insight-ai")).to_contain_text("Compare CPA")
+        page.unroute("**/campaigns/insights?*use_ai=true")
+        if os.getenv("INSIGHTS_SCREENSHOT"):
+            page.screenshot(path=os.environ["INSIGHTS_SCREENSHOT"])
+
         page.click("#upload")
         page.set_input_files("#file", "campaign_demo.csv")
         page.fill("#cutoff", "2026-12-26")
@@ -257,6 +429,9 @@ def check(port, live=False):
         page.select_option("#goal", "roas")
         page.select_option("#risk", "40")
         expect(page.locator("#allocated")).to_contain_text("50,000")
+        expect(page.locator("#scenario-context")).to_contain_text("Both plans use ₹50,000")
+        expect(page.locator(".outcome-objective")).to_contain_text("ROAS")
+        expect(page.locator(".outcome-objective")).to_contain_text("Historical split")
         slider = page.locator(".allocation input:enabled").first
         slider.press("End")
         pinned = slider.input_value()
@@ -270,6 +445,15 @@ def check(port, live=False):
         page.click("#opt")
         page.click("#explain")
         expect(page.locator("#explanation")).to_contain_text("key missing")
+        page.route("**/campaigns/budget-review", lambda route: route.fulfill(json={
+            "status": "completed",
+            "review": {"rationale": "Compare #1 with the baseline.", "risk": "Traffic may fall.",
+                       "experiment": "Stop the test if mature ROAS falls."},
+        }))
+        page.click("#explain")
+        expect(page.locator("#explanation")).to_contain_text("Compare Running Shoes")
+        expect(page.locator("#explanation")).to_contain_text("Test and stop condition")
+        page.unroute("**/campaigns/budget-review")
         with page.expect_download() as event:
             page.click("#download")
         assert "Brand Search" in event.value.path().read_text(encoding="utf-8")
@@ -278,7 +462,11 @@ def check(port, live=False):
         page.set_viewport_size({"width": 375, "height": 812})
         for section in ["overview", "terms", "campaigns", "insights", "budget"]:
             page.click(f'nav a[href="#{section}"]')
-            expect(page.locator("nav .active")).to_have_attribute("href", "#" + section)
+            expect(page.locator("nav [aria-current=page]")).to_have_attribute("href", "#" + section)
+            if section == "insights":
+                expect(page.locator(".insight-card").first).to_be_visible()
+                assert page.locator(".insight-card").first.evaluate(
+                    "el => el.scrollWidth <= el.clientWidth")
             if section == "budget":
                 expect(page.locator(".allocation")).to_have_count(4)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -298,7 +486,10 @@ def check(port, live=False):
             page.click("#close-chat")
             page.click('nav a[href="#insights"]')
             expect(page.locator("#review h3").first).to_be_visible()
-            assert page.locator("#generate").is_visible() == (provider == "openai")
+            if provider == "openai":
+                expect(page.locator("#generate")).to_be_visible()
+            else:
+                expect(page.locator("#generate")).to_be_hidden()
             page.click('nav a[href="#budget"]')
             expect(page.locator(".allocation")).to_have_count(4)
             assert page.locator("#explain").is_visible() == (provider == "openai")

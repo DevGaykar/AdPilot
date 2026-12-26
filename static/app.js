@@ -25,14 +25,7 @@ const escapeText = (s) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
-const colors = [
-  "#079970",
-  "#5873dd",
-  "#ec9b39",
-  "#9966d9",
-  "#45afc4",
-  "#889994",
-];
+const colors = Array.from({ length: 6 }, (_, i) => `var(--series-${i + 1})`);
 const num = (n) =>
   n == null
     ? "—"
@@ -40,10 +33,10 @@ const num = (n) =>
 const money = (n) => (n == null ? "—" : "₹" + num(n));
 const multiple = (n) => (n == null ? "—" : Number(n).toFixed(2) + "×");
 const metrics = [
-  ["cost_inr", "Total spend", money, "money"],
-  ["clicks", "Clicks", num, "click"],
-  ["conversions", "Conversions", num, "goal"],
-  ["roas", "ROAS", multiple, "trend"],
+  ["cost_inr", "Total spend", money],
+  ["clicks", "Clicks", num],
+  ["conversions", "Conversions", num],
+  ["roas", "ROAS", multiple],
 ];
 const pages = {
   actions: [
@@ -68,11 +61,12 @@ const pages = {
     "Review mature campaign results against your target CPA.",
   ],
 };
-const dialog = document.querySelector("dialog");
+const dialog = $("report-dialog");
 let page,
   chartMetric = 0,
   state = {},
-  uploading = false;
+  uploading = false,
+  applyingReport = false;
 
 function demoFile() {
   const rows = [
@@ -167,10 +161,15 @@ function openForm(upload) {
   uploading = upload;
   $("kind").value = currentKind();
   $("dialogTitle").textContent = upload ? "Upload CSV" : "Report settings";
+  $("dialog-intro").textContent = upload
+    ? "Replace the selected report in this tab. Saved action plans stay intact."
+    : "Adjust how the selected report is analyzed.";
+  $("submit").textContent = upload ? "Upload and analyze" : "Save settings";
   $("picker").hidden = !upload;
   $("file").required = upload;
   $("file").value = "";
   $("error").textContent = "";
+  $("form-progress").textContent = "";
   fields();
   dialog.showModal();
 }
@@ -178,13 +177,30 @@ $("kind").onchange = fields;
 $("upload").onclick = () => openForm(true);
 $("settings").onclick = $("date").onclick = () => openForm(false);
 $("close").onclick = () => dialog.close();
+dialog.addEventListener("cancel", (event) => {
+  if (applyingReport) event.preventDefault();
+});
+function reportFeedback(message, type = "success") {
+  const status = $("status");
+  status.dataset.state = type;
+  status.textContent = message;
+}
 async function apply(reset) {
+  if (applyingReport) return;
+  const form = $("form");
+  const trigger = document.activeElement;
   const kind = $("kind").value;
   const old = state[kind];
   const file = uploading ? $("file").files[0] : old.file;
-  $("submit").disabled = $("reset").disabled = true;
+  const autoPDF = $("auto-pdf").checked;
+  applyingReport = true;
+  $("error").textContent = "";
+  $("form-progress").textContent = reset ? "Restoring the demo…" : uploading ? "Analyzing the CSV…" : "Updating the report…";
+  const controls = [...form.elements].filter((control) => !control.disabled);
+  controls.forEach((control) => { control.disabled = true; });
   try {
-    if (!reset && file.size > 2000000) throw Error("CSV exceeds 2 MB.");
+    if (!reset && (!file || file.size > 2000000))
+      throw Error("Choose a UTF-8 CSV file up to 2 MB.");
     await load(
       kind,
       reset
@@ -199,16 +215,23 @@ async function apply(reset) {
           },
     );
     dialog.close();
-    if (!reset && uploading && $("auto-pdf").checked)
-      downloadReport(kind, false);
+    const report = kind === "terms" ? "Search terms" : "Campaign performance";
+    if (!reset && uploading && autoPDF) downloadReport(kind, false);
+    else reportFeedback(reset ? `${report} demo restored.` : uploading
+      ? `${report} report uploaded.`
+      : `${report} settings saved.`);
     if (page === "actions") actionSource = kind;
     if (kind !== currentKind())
       location.hash = kind === "terms" ? "terms" : "overview";
     else render();
   } catch (e) {
     $("error").textContent = e.message;
+    $("error").focus();
   } finally {
-    $("submit").disabled = $("reset").disabled = false;
+    controls.forEach((control) => { control.disabled = false; });
+    $("form-progress").textContent = "";
+    applyingReport = false;
+    if (dialog.open && !$("error").textContent) trigger?.focus();
   }
 }
 $("form").onsubmit = (e) => {
@@ -217,41 +240,46 @@ $("form").onsubmit = (e) => {
 };
 $("reset").onclick = () => apply(true);
 
-function curve(points) {
-  return points
-    .map(([x, y], i) => {
-      if (!i) return "M" + x + " " + y;
-      const [px, py] = points[i - 1],
-        mid = (px + x) / 2;
-      return `C${mid} ${py} ${mid} ${y} ${x} ${y}`;
-    })
-    .join(" ");
+function reportSource(report) {
+  if (report.demo) return "Demo data";
+  if (report.ads) return report.ads.sample ? "Sample Ads" : "Google Ads";
+  return report.file.name;
 }
-function area(points, color, id, bottom) {
-  const line = curve(points);
-  return `<defs><linearGradient id="g${id}" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".22"/><stop offset="1" stop-color="${color}" stop-opacity=".01"/></linearGradient></defs>
- <path fill="url(#g${id})" d="${line} L${points.at(-1)[0]} ${bottom} L${points[0][0]} ${bottom}Z"/>
- <path fill="none" stroke="${color}" stroke-width="${id === "chart" ? 3 : 2}" d="${line}"/> `;
+function reportDate(report) {
+  return new Date(report.as_of).toLocaleDateString("en-GB", { timeZone: "UTC" });
 }
-function cards(data) {
-  return (
-    '<div class="cards">' +
-    metrics
-      .map(([key, label, fmt, symbol], i) => {
-        const values = data.daily.map((d) => Number(d[key]));
-        const min = Math.min(...values),
-          range = Math.max(...values) - min;
-        const points = values.map((v, j) => [
-          (j * 100) / (values.length - 1 || 1),
-          38 - (34 * (v - min)) / (range || 1),
-        ]);
-        return `<div class="card kpi"><div class="legend"><span class="icon" style="color:${colors[i]}">${icon(symbol)}</span>${label}</div>
-   <div class="value ${fmt(data.totals[key]).length > 7 ? "long" : ""}">${fmt(data.totals[key])}</div>
-   ${range && points.length < 400 && !data.daily.some((d) => d[key] == null) ? `<svg class="mini" viewBox="0 0 100 44" aria-hidden="true">${area(points, colors[i], i, 44)}</svg>` : ""}</div>`;
-      })
-      .join("") +
-    "</div>"
-  );
+function spendReview(report) {
+  const { data, empty, lag } = report;
+  const flagged = data.terms.filter((term) => term.action === "Review intent").length;
+  const description = empty
+    ? "This import returned no visible search terms."
+    : flagged
+      ? `${flagged} ${flagged === 1 ? "term met" : "terms met"} the review thresholds with no recorded conversions. Check search intent before making changes.`
+      : "No search terms met the review thresholds.";
+  return `<section class="spend-review ${flagged ? "has-review" : ""}" aria-labelledby="spend-review-title">
+    <div class="row review-heading">
+      <h2 id="spend-review-title">Spend to review</h2>
+      <strong class="value">${empty ? "Unavailable" : money(data.review_inr)}</strong>
+    </div>
+    <div class="row review-details">
+      <div>
+        <p class="review-source">Search terms · ${escapeText(reportSource(report))} · As of ${reportDate(report)} · ${escapeText(lag)}-day conversion lag</p>
+        <p>${description}</p>
+      </div>
+      <a href="#terms">${flagged ? "Review search terms" : "Open search terms"} →</a>
+    </div>
+  </section>`;
+}
+function campaignMetrics(data) {
+  return `<section class="card campaign-metrics" aria-labelledby="campaign-metrics-title">
+    <div class="row">
+      <h2 id="campaign-metrics-title">Campaign totals</h2>
+      <span class="metric-period">All reported days</span>
+    </div>
+    <dl class="cards">
+      ${metrics.map(([key, label, fmt]) => `<div class="kpi"><dt>${label}</dt><dd class="value">${fmt(data.totals[key])}</dd></div>`).join("")}
+    </dl>
+  </section>`;
 }
 function charts(data) {
   const list = data.campaigns.slice(0, 5);
@@ -262,18 +290,39 @@ function charts(data) {
         .slice(5)
         .reduce((s, c) => s + Number(c.cost_inr), 0),
     });
-  let sum = 0;
-  const stops = list.map((c, i) => {
-    const start = sum;
-    sum += (100 * c.cost_inr) / data.totals.cost_inr;
-    return colors[i] + " " + start + "% " + sum + "%";
-  });
-  return `<div class="charts"><section class="card"><div class="row"><h2>Performance trend</h2>
- <select aria-label="Trend metric" id="metric">${metrics.map((m, i) => `<option value="${i}" ${i === chartMetric ? "selected" : ""}>${m[1]}</option>`).join("")}</select></div>
- <div class="plot"><svg id="graph" role="img"></svg><span id="tip" hidden></span></div></section>
- <section class="card"><h2>Spend by campaign</h2>
- <div class="ring" style="background:${sum ? "conic-gradient(" + stops + ")" : "#eef1f0"}"><div><strong>${data.campaigns.length}</strong>Campaigns</div></div>
- <div class="breakdown">${list.map((c, i) => `<div class="legend">${dot(i)}${escapeText(c.campaign)}<b>${sum ? Math.round((c.cost_inr * 100) / data.totals.cost_inr) + "%" : "—"}</b></div>`).join("")}</div></section></div>`;
+  const total = Number(data.totals.cost_inr);
+  return `<div class="charts">
+    <section class="card trend">
+      <div class="row"><h2>Performance trend</h2>
+        <select aria-label="Trend metric" id="metric">${metrics.map((m, i) => `<option value="${i}" ${i === chartMetric ? "selected" : ""}>${m[1]}</option>`).join("")}</select>
+      </div>
+      <div class="plot"><svg id="graph" role="img"></svg><span id="tip" hidden></span></div>
+      <details class="daily-details">
+        <summary>View daily values</summary>
+        <div class="scroll" id="daily-values" role="region" aria-label="Daily chart values" tabindex="0"></div>
+      </details>
+    </section>
+    <section class="card">
+      <h2>Spend by campaign</h2>
+      <ul class="spend-breakdown">${list.map((c, i) => {
+        const share = total > 0 ? (100 * Number(c.cost_inr)) / total : 0;
+        return `<li>
+          <div class="row"><span>${escapeText(c.campaign)}</span><strong>${money(c.cost_inr)}</strong></div>
+          <div class="spend-share">
+            <div class="spend-track" aria-hidden="true"><span style="width:${share}%;background:${colors[i]}"></span></div>
+            <small>${total > 0 ? num(share) + "%" : "—"}</small>
+          </div>
+        </li>`;
+      }).join("")}</ul>
+    </section>
+  </div>`;
+}
+function dailyValues(data) {
+  const [key, label, fmt] = metrics[chartMetric];
+  $("daily-values").innerHTML = `<table aria-label="${label} by reported day">
+    <thead><tr><th scope="col">Date</th><th scope="col">${label}</th></tr></thead>
+    <tbody>${data.daily.map((day) => `<tr><th scope="row">${escapeText(day.day)}</th><td>${fmt(day[key])}</td></tr>`).join("")}</tbody>
+  </table>`;
 }
 function plot() {
   const svg = $("graph");
@@ -299,7 +348,7 @@ function plot() {
   let html = "";
   for (let i = 0; i <= 4; i++) {
     const y = h - ((h - 10) * i) / 4;
-    html += `<path stroke="#e2ebe7" stroke-dasharray="4 4" d="M${left} ${y}H${w}"/><text x="${left - 10}" y="${y + 4}" text-anchor="end">${key === "cost_inr" ? "₹" : ""}${short.format((max * i) / 4)}${key === "roas" ? "×" : ""}</text>`;
+    html += `<path stroke="var(--line)" stroke-dasharray="4 4" d="M${left} ${y}H${w}"/><text x="${left - 10}" y="${y + 4}" text-anchor="end">${key === "cost_inr" ? "₹" : ""}${short.format((max * i) / 4)}${key === "roas" ? "×" : ""}</text>`;
   }
   const stride = Math.ceil(
     days.length / Math.max(2, Math.floor((w - left) / 72)),
@@ -313,7 +362,7 @@ function plot() {
       html +=
         segment.length === 1
           ? `<circle cx="${segment[0][0]}" cy="${segment[0][1]}" r="5" fill="${colors[chartMetric]}"/>`
-          : area(segment, colors[chartMetric], "chart", h);
+          : `<polyline points="${segment.map((point) => point.join(",")).join(" ")}" fill="none" stroke="${colors[chartMetric]}" stroke-width="2.5" stroke-linejoin="round"/>`;
       segment = [];
     }
   });
@@ -352,21 +401,46 @@ function plot() {
 window.addEventListener("resize", plot);
 const dot = (i) =>
   `<span class="dot" style="background:${colors[Math.min(i, 5)]}"></span>`;
-function table(title, controls, headers, rows) {
-  return `<section class="card table"><div class="row"><h2>${title}</h2>${controls}</div>
- <div class="scroll"><table><thead><tr>${headers.map((h) => "<th>" + h + "</th>").join("")}</tr></thead>
- <tbody>${rows.map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("")}</tbody></table></div></section>`;
+function table(title, controls, headers, rows, overview = false) {
+  return `<section class="card table ${overview ? "" : "analytics-table"}" aria-labelledby="report-table-title">
+    <div class="row">
+      <h2 id="report-table-title">${title}</h2>
+      ${overview ? '<a href="#campaigns">View all →</a>' : ""}
+    </div>
+    ${controls}
+    <div class="scroll" role="region" aria-label="Scrollable report table" tabindex="0">
+      <table aria-labelledby="report-table-title">
+        <thead><tr>${headers.map((label) => `<th scope="col">${label}</th>`).join("")}</tr></thead>
+        <tbody id="report-table-rows">${rows.map(({ cells, action = "" }) => `<tr data-action="${escapeText(action).replaceAll('"', "&quot;")}">
+          <th scope="row">${cells[0]}</th>${cells.slice(1).map((cell) => `<td>${cell}</td>`).join("")}
+        </tr>`).join("")}</tbody>
+      </table>
+    </div>
+    ${overview ? "" : '<p class="table-empty" hidden>No rows match. Clear the filters or try another search.</p>'}
+  </section>`;
 }
+
+function tableFilters(label, placeholder, actions = []) {
+  return `<div class="table-controls">
+    <label for="filter">${label}
+      <input type="search" id="filter" placeholder="${placeholder}" aria-controls="report-table-rows">
+    </label>
+    ${actions.length ? `<label for="action-filter">Action
+      <select id="action-filter"><option value="">All actions</option>${actions.map((action) => `<option>${escapeText(action)}</option>`).join("")}</select>
+    </label>` : ""}
+    <button type="button" id="clear-filter" disabled>Clear filters</button>
+    <span id="filter-count" role="status"></span>
+  </div>
+  <p class="table-scroll-note">Scroll sideways to see more columns.</p>`;
+}
+
 function campaigns(data, overview) {
   return table(
     "Campaign performance",
-    overview
-      ? '<a href="#campaigns">View all →</a>'
-      : '<input type="search" id="filter" placeholder="Find a campaign" aria-label="Find a campaign">',
+    overview ? "" : tableFilters("Search campaigns", "Campaign name"),
     ["Campaign", "Spend", "Clicks", "CTR", "Conversions", "CPA", "ROAS"],
-    data.campaigns
-      .slice(0, overview ? 4 : undefined)
-      .map((c, i) => [
+    (data.campaigns ?? []).slice(0, overview ? 4 : undefined).map((c, i) => ({
+      cells: [
         `<div class="legend">${dot(i)}${escapeText(c.campaign)}</div>`,
         money(c.cost_inr),
         num(c.clicks),
@@ -374,78 +448,163 @@ function campaigns(data, overview) {
         num(c.conversions),
         money(c.cpa_inr),
         multiple(c.roas),
-      ]),
+      ],
+    })),
+    overview,
   );
 }
 
 function terms(data) {
+  const actions = [...new Set(data.terms.map((term) => term.action))].sort();
   return table(
     "Spend to review · " + money(data.review_inr),
-    '<input id="filter" type="search" placeholder="Find a search term" aria-label="Find a search term">',
+    '<p class="table-context">Eligible spend and clicks exclude recent activity within the conversion lag.</p>' +
+      tableFilters("Search terms or campaigns", "Term or campaign name", actions),
     [
       "Search term",
+      "Action",
       "Campaign",
-      "Spend",
       "Eligible spend",
+      "Total spend",
       "Eligible clicks",
       "Conversions",
-      "Action",
     ],
-    data.terms.map((t) => [
-      escapeText(t.search_term),
-      escapeText(t.campaign),
-      money(t.cost),
-      money(t.mature),
-      num(t.clicks),
-      num(t.sales),
-      `<span class="badge ${t.action === "Review intent" ? "warn" : ""}">${escapeText(t.action)}</span>`,
-    ]),
+    data.terms.map((term) => ({
+      action: term.action,
+      cells: [
+        escapeText(term.search_term),
+        `<span class="badge ${term.action === "Review intent" ? "warn" : ""}">${escapeText(term.action)}</span>`,
+        escapeText(term.campaign),
+        money(term.mature),
+        money(term.cost),
+        num(term.clicks),
+        num(term.sales),
+      ],
+    })),
   );
 }
-async function insights(c, ai = false) {
+
+function bindTableFilters() {
+  const input = $("filter");
+  if (!input) return;
+  const panel = input.closest(".table");
+  const action = $("action-filter");
+  const clear = $("clear-filter");
+  const rows = [...panel.querySelectorAll("tbody tr")].map((row) => ({
+    row,
+    name: row.cells[0].textContent.toLowerCase(),
+    campaign: action ? row.cells[2].textContent.toLowerCase() : "",
+  }));
+  const update = () => {
+    const query = input.value.toLowerCase().trim();
+    const selected = action?.value;
+    let count = 0;
+    for (const { row, name, campaign } of rows) {
+      row.hidden = !(name.includes(query) || campaign.includes(query)) ||
+        Boolean(selected && row.dataset.action !== selected);
+      if (!row.hidden) count++;
+    }
+    clear.disabled = !input.value && !selected;
+    $("filter-count").textContent = `${num(count)} of ${num(rows.length)} rows`;
+    panel.querySelector(".table-empty").hidden = count > 0;
+  };
+  input.addEventListener("input", update);
+  action?.addEventListener("change", update);
+  clear.addEventListener("click", () => {
+    input.value = "";
+    if (action) action.value = "";
+    input.focus();
+    update();
+  });
+  update();
+}
+
+const insightSignals = {
+  no_conversions: "No conversions",
+  above_target: "CPA above target",
+  growth_test: "Growth test",
+  on_target: "On target",
+  monitor: "Needs more data",
+};
+const reviewPriority = (signal) => signal === "no_conversions" || signal === "above_target";
+
+function insightCard({ metrics, signal, action, ai }, target) {
+  return `<section class="card insight-card">
+    <div class="row"><h3>${escapeText(metrics.campaign)}</h3>
+      <span class="badge ${reviewPriority(signal) ? "warn" : ""}">${insightSignals[signal]}</span>
+    </div>
+    <dl class="insight-evidence">
+      <div><dt>Eligible spend</dt><dd>${money(metrics.cost_inr)}</dd></div>
+      <div><dt>Conversions</dt><dd>${num(metrics.conversions)}</dd></div>
+      <div><dt>CPA / target</dt><dd>${money(metrics.cpa_inr)} / ${money(target)}</dd></div>
+    </dl>
+    <div class="insight-next"><h4>What to do next</h4><p>${escapeText(action)}</p></div>
+    ${ai ? `<div class="insight-ai">
+      <h4>AI review</h4>
+      <dl class="advice-details">
+        <div><dt>Possible explanation</dt><dd>${escapeText(ai.hypothesis)}</dd></div>
+        <div><dt>Experiment to try</dt><dd>${escapeText(ai.experiment)}</dd></div>
+        <div><dt>How to measure success</dt><dd>${escapeText(ai.success_check)}</dd></div>
+      </dl>
+    </div>` : ""}
+  </section>`;
+}
+
+function insights(c) {
   const host = $("review");
-  host.textContent = "Preparing recommendations…";
-  try {
-    const result =
-      ai || !c.review ? await post("campaigns/insights", c, ai) : c.review;
-    c.review = result;
-    const messages = {
-      disabled: "Local recommendations",
-      missing_key: aiName + " key missing. Showing local recommendations.",
-      unavailable: "AI unavailable. Showing local recommendations.",
-      completed: "AI review complete",
-      awaiting_mature_data: "No mature rows. Check your report cutoff and lag.",
-      no_candidates: "No campaigns flagged for AI review.",
-    };
-    host.innerHTML = `<div class="card"><div class="row"><h3>${messages[result.ai_status]}</h3>
-   <button class="primary" id="generate">${icon("spark")} Generate AI insights</button></div>
-   <p>${aiName ? "Generation sends unnamed metrics for up to five flagged campaigns to " + aiName + ". " + aiNotice : "Local mode. Cloud generation is off."} Review suggestions before acting.</p></div><br>
-   <div class="reviews">${result.recommendations
-     .map(
-       ({ metrics: m, signal, action, ai }) => `
-   <section class="card"><div class="row"><h3>${escapeText(m.campaign)}</h3><span class="badge ${["no_conversions", "above_target"].includes(signal) ? "warn" : ""}">${signal.replaceAll("_", " ")}</span></div>
-   <p>${money(m.cost_inr)} spent · ${num(m.conversions)} conversions · CPA ${money(m.cpa_inr)}</p>
-   <p>${escapeText(action)}</p>${
-     ai
-       ? Object.entries(ai)
-           .map(
-             ([k, v]) =>
-               "<p><b>AI " +
-               escapeText(k.replaceAll("_", " ")) +
-               "</b> · " +
-               escapeText(v) +
-               "</p>",
-           )
-           .join("")
-       : ""
-   }</section>`,
-     )
-     .join("")}</div>`;
-    host.querySelector("button").hidden = !aiName;
-    host.querySelector("button").onclick = () => insights(c, true);
-  } catch (e) {
-    host.textContent = e.message;
+  host.innerHTML = `<section class="card insights-overview">
+    <div class="row">
+      <div><h2>Campaign recommendations</h2><p id="insight-status" role="status">Preparing recommendations…</p></div>
+      <button class="primary" id="generate" hidden>${icon("spark")} Generate AI insights</button>
+    </div>
+    <p>Eligible results allow ${escapeText(c.lag)} days for conversions. Target CPA is the amount you aim to spend per conversion.</p>
+    ${aiName ? `<p class="insight-disclosure">Optional review sends unnamed metrics for up to five flagged campaigns to ${aiName}. ${aiNotice} Review suggestions before acting.</p>` : ""}
+    <button id="retry-insights" hidden>Retry loading recommendations</button>
+  </section>
+  <div class="reviews" id="insight-list" aria-busy="true"></div>`;
+  const status = host.querySelector("#insight-status");
+  const list = host.querySelector("#insight-list");
+  const generate = host.querySelector("#generate");
+  const retry = host.querySelector("#retry-insights");
+
+  async function refresh(ai = false) {
+    generate.disabled = true;
+    retry.hidden = true;
+    list.setAttribute("aria-busy", "true");
+    status.textContent = ai ? `Requesting review from ${aiName}…` : "Preparing recommendations…";
+    try {
+      const result = ai || !c.review ? await post("campaigns/insights", c, ai) : c.review;
+      c.review = result;
+      const recommendations = result.recommendations;
+      const reviewCount = recommendations.filter(({ signal }) => reviewPriority(signal)).length;
+      const summary = `${num(reviewCount)} of ${num(recommendations.length)} campaigns flagged for review`;
+      const messages = {
+        disabled: "Recommendations from your report.",
+        missing_key: aiName + " key missing. Showing recommendations from your report.",
+        unavailable: "AI unavailable. Showing recommendations from your report.",
+        completed: "AI review complete.",
+        awaiting_mature_data: "No data has passed the conversion lag. Check your report cutoff and lag.",
+        no_candidates: "No campaigns qualify for AI review.",
+      };
+      status.textContent = recommendations.length
+        ? `${summary}. ${messages[result.ai_status]}`
+        : messages[result.ai_status];
+      list.innerHTML = [...recommendations]
+        .sort((a, b) => Number(reviewPriority(b.signal)) - Number(reviewPriority(a.signal)))
+        .map((item) => insightCard(item, result.target_cpa_inr))
+        .join("");
+      generate.hidden = !aiName;
+    } catch (error) {
+      status.textContent = error.message;
+      retry.hidden = ai;
+    } finally {
+      generate.disabled = false;
+      list.setAttribute("aria-busy", "false");
+    }
   }
+  generate.onclick = () => refresh(true);
+  retry.onclick = () => refresh();
+  refresh();
 }
 function render() {
   const hash = location.hash.slice(1);
@@ -462,28 +621,26 @@ function render() {
   $("source").hidden = $("date").hidden = page === "actions";
   document
     .querySelectorAll("nav a")
-    .forEach((a) => a.classList.toggle("active", a.hash === "#" + page));
+    .forEach((a) => {
+      const active = a.hash === "#" + page;
+      a.classList.toggle("active", active);
+      if (active) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
   document.querySelector("h1").textContent = pages[page][0];
   $("subtitle").textContent =
     pages[page][1] +
     (["terms", "insights"].includes(page)
       ? ` Target ${money(c.target)} · ${c.lag}-day lag.`
       : "");
-  $("source").textContent = c.demo
-    ? "Demo data"
-    : c.ads
-      ? c.ads.sample
-        ? "Sample Ads"
-        : "Google Ads"
-      : c.file.name;
-  $("date").innerHTML =
-    icon("calendar") +
-    "As of " +
-    new Date(c.as_of).toLocaleDateString("en-GB", { timeZone: "UTC" });
+  $("source").textContent = reportSource(c);
+  $("date").innerHTML = icon("calendar") + "As of " + reportDate(c);
   const data = c.data;
   $("content").innerHTML =
     page === "overview"
-      ? cards(data) + charts(data) + campaigns(data, true)
+      ? spendReview(state.terms) + (c.empty
+          ? '<p class="card">No campaign rows were returned for this period.</p>'
+          : campaignMetrics(data) + charts(data) + campaigns(data, true))
       : page === "campaigns"
         ? campaigns(data, false)
         : page === "terms"
@@ -497,29 +654,21 @@ function render() {
   if ($("metric")) {
     $("metric").onchange = (e) => {
       chartMetric = Number(e.target.value);
+      dailyValues(data);
       plot();
     };
+    dailyValues(data);
     plot();
   }
-  if ($("filter")) {
-    const empty = document.createElement("p");
-    empty.textContent = "No matches found.";
-    empty.hidden = true;
-    $("content").append(empty);
-    $("filter").oninput = (e) => {
-      let count = 0;
-      document.querySelectorAll("tbody tr").forEach((row) => {
-        row.hidden = !row.cells[0].textContent
-          .toLowerCase()
-          .includes(e.target.value.toLowerCase().trim());
-        if (!row.hidden) count++;
-      });
-      empty.hidden = count > 0;
-    };
-  }
+  bindTableFilters();
 }
+document.querySelector(".skip-link").addEventListener("click", (event) => {
+  event.preventDefault();
+  $("main-content").focus();
+  $("main-content").scrollIntoView();
+});
 window.addEventListener("hashchange", render);
-$("status").textContent = "Loading reports…";
+reportFeedback("Loading reports…", "progress");
 $("upload").disabled = $("settings").disabled = $("date").disabled = true;
 let aiName = "";
 let aiNotice = "";
@@ -545,12 +694,14 @@ async function loadProvider() {
       aiNotice
     : "Cloud interpretation is off.";
 }
-Promise.all([load("campaigns"), load("terms"), loadProvider()])
-  .then(() => {
-    $("status").textContent = "";
-    $("upload").disabled = $("settings").disabled = $("date").disabled = false;
-    render();
-  })
-  .catch((e) => {
-    $("status").textContent = e.message + " Reload to retry.";
-  });
+document.addEventListener("DOMContentLoaded", () => {
+  Promise.all([load("campaigns"), load("terms"), loadProvider()])
+    .then(() => {
+      $("status").textContent = "";
+      $("upload").disabled = $("settings").disabled = $("date").disabled = false;
+      render();
+    })
+    .catch((e) => {
+      reportFeedback(e.message + " Reload to retry.", "error");
+    });
+});

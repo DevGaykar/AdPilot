@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#104539" />
+    <link rel="preload" href="/static/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
     <title>AdPilot · Search performance</title>
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/simulator.css" />
@@ -18,33 +20,29 @@
     <link rel="stylesheet" href="/static/google-ads.css" />
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <header>
       <div class="wrap bar">
         <a class="brand" href="#overview"
           ><svg width="35" height="35" viewBox="0 0 36 36">
-            <rect width="36" height="36" rx="10" fill="#08795c" />
+            <rect width="36" height="36" rx="8" fill="var(--green)" />
             <path fill="#fff" d="M6 18 29 7 19 30l-3-9 8-9-10 7z" /></svg
           >AdPilot</a
         >
-        <nav>
-          <a href="#overview" data-icon="grid">Overview</a
-          ><a href="#campaigns" data-icon="bars">Campaigns</a
-          ><a href="#terms" data-icon="search">Search terms</a
-          ><a href="#insights" data-icon="spark">AI insights</a>
-          <a href="#budget" data-icon="trend">Budget lab</a>
-          <a href="#actions" data-icon="check">Action Center</a>
-        </nav>
-        <button id="ask" class="primary" data-icon="spark" disabled>
+        <button id="ask" data-icon="spark" disabled>
           Copilot
         </button>
-        <button
-          id="settings"
-          aria-label="Report settings"
-          data-icon="settings"
-        ></button>
       </div>
+      <nav class="wrap" aria-label="Dashboard">
+        <a href="#overview" data-icon="grid">Overview</a
+        ><a href="#campaigns" data-icon="bars">Campaigns</a
+        ><a href="#terms" data-icon="search">Search terms</a
+        ><a href="#insights" data-icon="spark">AI insights</a>
+        <a href="#budget" data-icon="trend">Budget lab</a>
+        <a href="#actions" data-icon="check">Action Center</a>
+      </nav>
     </header>
-    <main class="wrap">
+    <main class="wrap" id="main-content" tabindex="-1">
       <div class="row intro">
         <div>
           <div class="row title">
@@ -53,13 +51,16 @@
           </div>
           <p id="subtitle"></p>
         </div>
-        <div class="row tools">
-          <button id="ads-open" disabled data-icon="bars">Google Ads</button>
+      </div>
+      <div class="tools" role="group" aria-label="Report controls">
+        <div class="tool-group" role="group" aria-label="Report and export">
           <button id="date" data-icon="calendar"></button>
+          <button id="settings" data-icon="settings" aria-label="Report settings">Settings</button>
           <button id="pdf-report" data-icon="download">Export PDF</button>
-          <button class="primary" id="upload" data-icon="upload">
-            Upload CSV
-          </button>
+        </div>
+        <div class="tool-group" role="group" aria-label="Import data">
+          <button id="ads-open" disabled data-icon="bars">Google Ads</button>
+          <button class="primary" id="upload" data-icon="upload">Upload CSV</button>
         </div>
       </div>
       <div id="status" role="status"></div>
@@ -70,61 +71,55 @@
         <a href="/docs">API docs ↗</a>
       </footer>
     </main>
-    <dialog>
+    <dialog id="report-dialog" class="report-dialog" aria-labelledby="dialogTitle" aria-describedby="dialog-intro">
       <form id="form">
-        <div class="row">
+        <div class="row dialog-heading">
           <h2 id="dialogTitle"></h2>
-          <button type="button" id="close" aria-label="Close">×</button>
+          <button type="button" id="close" class="dialog-close" aria-label="Close report dialog">×</button>
         </div>
-        <label
-          >Report type<select id="kind">
+        <p id="dialog-intro"></p>
+        <label for="kind">Report to update
+          <select id="kind">
             <option value="campaigns">Campaign performance</option>
             <option value="terms">Search terms</option>
-          </select></label
-        >
-        <div id="picker">
-          <label
-            >UTF-8 CSV · up to 2 MB<input
-              type="file"
-              id="file"
-              accept=".csv" /></label
-          ><a id="sample">Download example CSV ↓</a>
-          <label class="auto-export"
-            ><input type="checkbox" id="auto-pdf" />Download PDF after
-            upload</label
-          >
-        </div>
-        <label>Report cutoff<input id="cutoff" type="date" required /></label>
-        <p>Include all rows through this date. Later rows will be rejected.</p>
-        <div class="row">
-          <label
-            >Target CPA (₹)<input
-              id="target"
-              type="number"
-              min=".01"
-              max="100000000"
-              step=".01"
-              required
-          /></label>
-          <label
-            >Conversion lag (days)<input
-              id="lag"
-              type="number"
-              min="0"
-              max="365"
-              required
-          /></label>
-        </div>
-        <p id="error" role="alert"></p>
-        <div class="row">
-          <button type="button" id="reset">Restore demo</button
-          ><button id="submit" class="primary">Apply</button>
+          </select>
+        </label>
+        <section id="picker" class="file-picker" aria-label="CSV file">
+          <label for="file">Choose a CSV file
+            <input type="file" id="file" accept=".csv" aria-describedby="file-help" />
+          </label>
+          <div class="row file-help">
+            <small id="file-help">UTF-8 CSV, up to 2 MB</small>
+            <a id="sample">Download example CSV ↓</a>
+          </div>
+          <label class="auto-export"><input type="checkbox" id="auto-pdf" />Download PDF after upload</label>
+        </section>
+        <fieldset class="dialog-fields">
+          <legend>Report settings</legend>
+          <label class="field-wide">Report cutoff
+            <input id="cutoff" type="date" required aria-describedby="cutoff-help" />
+          </label>
+          <small id="cutoff-help" class="field-wide">The file must end on or before this date.</small>
+          <label>Target CPA (₹)
+            <input id="target" type="number" min=".01" max="100000000" step=".01" required aria-describedby="target-help" />
+            <small id="target-help">What you aim to pay per conversion.</small>
+          </label>
+          <label>Conversion lag (days)
+            <input id="lag" type="number" min="0" max="365" required aria-describedby="lag-help" />
+            <small id="lag-help">Wait this long before reviewing results.</small>
+          </label>
+        </fieldset>
+        <p id="form-progress" class="form-progress" role="status"></p>
+        <p id="error" class="form-error" role="alert" tabindex="-1"></p>
+        <div class="row dialog-actions">
+          <button type="button" id="reset">Restore demo</button>
+          <button id="submit" class="primary">Save settings</button>
         </div>
       </form>
     </dialog>
     <dialog id="chat" aria-labelledby="chat-title">
       <div class="row chat-head">
-        <h2 id="chat-title" class="legend" data-icon="spark">Copilot 2.0</h2>
+        <h2 id="chat-title" class="legend">Marketing Copilot</h2>
         <button id="clear-chat">New chat</button>
         <button id="close-chat" aria-label="Close Copilot">×</button>
       </div>

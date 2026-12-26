@@ -18,11 +18,56 @@
 }
 .outcomes {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  background: linear-gradient(115deg, #103b34, #075943);
-  border-radius: 16px;
-  color: #e0f5ec;
-  padding: 26px;
-  margin: 18px 0;
+  align-items: stretch;
+}
+.outcomes h3 {
+  font-size: var(--body);
+  color: var(--surface);
+}
+.outcome-goal {
+  font-size: var(--caption);
+}
+.outcome-metric dl {
+  margin-bottom: 0;
+}
+.outcome-metric dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: baseline;
+  justify-content: space-between;
+}
+.outcome-metric dt {
+  font-size: var(--label);
+}
+.outcome-metric dd {
+  margin: 0;
+}
+.outcome-metric dl > div:nth-child(2) {
+  min-height: 52px;
+  align-items: center;
+}
+.outcome-metric:not(.outcome-objective) strong {
+  font-size: 1.35rem;
+}
+.scenario-next {
+  align-items: start;
+}
+.scenario-next > div {
+  flex: 1 1 250px;
+}
+.scenario-disclosure {
+  font-size: var(--label);
+}
+#invalid:empty {
+  display: none;
+}
+.scenario-review {
+  margin-top: var(--gutter);
+}
+.allocation-panel,
+.estimate-notes {
+  margin-top: var(--gutter);
 }
 .outcomes > div + div {
   border-left: 1px solid #ffffff38;
@@ -30,9 +75,9 @@
 }
 .outcomes strong {
   display: block;
-  font-size: 30px;
-  letter-spacing: -1px;
-  color: white;
+  font-size: var(--figure);
+  letter-spacing: -0.035em;
+  color: var(--surface);
   margin: 6px 0;
   overflow-wrap: anywhere;
 }
@@ -46,25 +91,28 @@
   color: #ffc29e;
 }
 #invalid {
-  color: #a13920;
+  color: var(--danger);
 }
 #scenario .row {
   flex-wrap: wrap;
 }
+.key, .tracks {
+  --baseline: #93aaa3;
+}
 .key {
   margin: 22px 0 10px;
-  font-size: 13px;
+  font-size: var(--label);
 }
 .key span {
   display: inline-block;
   width: 10px;
   height: 10px;
   border-radius: 3px;
-  background: #b1c3cf;
+  background: var(--baseline);
   margin-right: 6px;
 }
 .key span + span {
-  background: #079970;
+  background: var(--series-1);
   margin-left: 14px;
 }
 .allocation {
@@ -75,13 +123,13 @@
 }
 .allocation input {
   width: 100%;
-  accent-color: #08795c;
+  accent-color: var(--green);
   padding: 0;
   cursor: pointer;
 }
 .allocation p,
 .amount small {
-  font-size: 13px;
+  font-size: var(--label);
   color: var(--muted);
 }
 .amount {
@@ -89,14 +137,13 @@
 }
 .tracks div {
   height: 9px;
-  background: #b1c3cf;
+  background: var(--baseline);
   border-radius: 4px;
 }
 .tracks div + div {
-  background: #079970;
+  background: var(--series-1);
   margin-top: 5px;
 }
-.advice,
 details {
   margin-top: 18px;
 }
@@ -105,31 +152,12 @@ summary {
   font-weight: 600;
 }
 #explanation:not(:empty) {
-  background: #eef7f4;
+  background: var(--tint);
   padding: 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   color: var(--ink);
 }
-@media (max-width: 1100px) {
-  .bar {
-    gap: 2%;
-  }
-  nav {
-    gap: 15px;
-  }
-}
 @media (max-width: 940px) {
-  .bar {
-    flex-wrap: wrap;
-    height: auto;
-    padding-top: 14px;
-  }
-  nav {
-    order: 3;
-    width: 100%;
-    overflow: auto;
-    height: 54px;
-  }
   .controls,
   .allocation {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -163,15 +191,12 @@ summary {
     font-size: 22px;
   }
   .outcomes .row {
-    font-size: 13px;
+    font-size: var(--label);
   }
   .allocation {
     grid-template-columns: 1.25fr 1fr;
   }
   .allocation input {
     min-height: 30px;
-  }
-  nav {
-    gap: 12px;
   }
 }

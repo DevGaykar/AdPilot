@@ -18,22 +18,22 @@ async function actionCenter() {
     busy = false;
   host.innerHTML = `
  <section class="card save-strip">
- <div><h2>Build a plan</h2><p>Save metrics, campaign names and any search terms in local SQLite. The original file stays in this tab.</p></div>
- <select id="plan-source" aria-label="Report to save"></select>
+ <div><h2>Build a plan from a report</h2><p>Save a copy of the report data on this AdPilot instance to review actions later. Budget Lab allocations stay in the simulator.</p></div>
+ <label for="plan-source">Report to save<select id="plan-source"></select></label>
  <button class="primary" id="save-plan">Save plan</button></section>
  <p id="plan-error" role="alert"></p><p id="plan-progress" role="status"></p>
  <section id="workspace" hidden>
- <div class="row plan-head"><select id="saved-plans" aria-label="Saved plans"></select>
+ <div class="row plan-head"><label for="saved-plans">Saved plans<select id="saved-plans"></select></label>
  <div class="row"><a id="plan-pdf" download>Download PDF ↓</a><a id="export-plan" download>Export approved ↓</a><button id="delete-plan">Delete plan</button></div></div>
  <p id="plan-meta"></p>
- <details id="snapshot"><summary>View saved report</summary><div class="scroll" id="snapshot-data"></div></details>
+ <details id="snapshot"><summary>View saved report</summary><div class="scroll" id="snapshot-data" role="region" aria-label="Saved report data" tabindex="0"></div></details>
  <div id="plan-stats"></div>
  <div class="action-columns"><div class="card queue"><div class="row"><h2>Action queue</h2><select id="task-filter" aria-label="Filter actions"><option value="all">All statuses</option>${Object.entries(
    labels,
  )
    .map(([k, v]) => `<option value="${k}">${v}</option>`)
    .join("")}</select></div><div id="task-list"></div></div>
- <section class="card" id="task-details"></section></div></section>
+ <section class="card" id="task-details" aria-label="Selected action" tabindex="-1"></section></div></section>
  <section class="card" id="no-plans" hidden><h2>Start with the current report</h2><p>Save a campaign report to review CPA priorities, growth tests and spending spikes. Save a search term report to find possible negative keywords. You can revisit either plan after restarting AdPilot.</p></section>`;
   for (const [key, label] of [
     ["campaigns", "Campaigns"],
@@ -57,18 +57,29 @@ async function actionCenter() {
         plan.kind === "campaigns" ? snapshot.campaigns : snapshot.terms;
       const fields =
         plan.kind === "campaigns"
-          ? ["campaign", "cost_inr", "clicks", "conversions", "cpa_inr", "roas"]
+          ? [
+              ["campaign", "Campaign"],
+              ["cost_inr", "Spend", money],
+              ["clicks", "Clicks", num],
+              ["conversions", "Conversions", num],
+              ["cpa_inr", "CPA", money],
+              ["roas", "ROAS", multiple],
+            ]
           : [
-              "campaign",
-              "search_term",
-              "cost",
-              "mature",
-              "clicks",
-              "sales",
-              "action",
+              ["campaign", "Campaign"],
+              ["search_term", "Search term"],
+              ["cost", "Total spend", money],
+              ["mature", "Eligible spend", money],
+              ["clicks", "Eligible clicks", num],
+              ["sales", "Conversions", num],
+              ["action", "Action"],
             ];
       el("snapshot-data").innerHTML = rows.length
-        ? `<table><thead><tr>${fields.map((k) => "<th>" + k.replaceAll("_", " ") + "</th>").join("")}</tr></thead><tbody>${rows.map((row) => "<tr>" + fields.map((k) => "<td>" + esc(row[k] ?? "—") + "</td>").join("") + "</tr>").join("")}</tbody></table>`
+        ? `<table aria-label="Saved report"><thead><tr>${fields.map(([, label]) => `<th scope="col">${label}</th>`).join("")}</tr></thead>
+          <tbody>${rows.map((row) => `<tr>${fields.map(([key, , format], index) => {
+            const value = esc(format ? format(row[key]) : row[key] ?? "—");
+            return index === 0 ? `<th scope="row">${value}</th>` : `<td>${value}</td>`;
+          }).join("")}</tr>`).join("")}</tbody></table>`
         : "No mature results.";
     });
   };
@@ -197,15 +208,20 @@ async function actionCenter() {
         )
         .join("") ||
       "<p>No actions for this filter. Check the report cutoff and lag if there is no mature data.</p>";
-    list.querySelectorAll("button").forEach(
-      (btn, i) =>
-        (btn.onclick = () => {
-          selected = shown[i].id;
-          renderPlan();
-          if (innerWidth < 800)
-            el("task-details").scrollIntoView({ block: "start" });
-        }),
-    );
+    const buttons = [...list.querySelectorAll("button")];
+    buttons.forEach((button, index) => {
+      button.onclick = () => {
+        if (selected !== shown[index].id) {
+          selected = shown[index].id;
+          buttons.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+          details(shown[index]);
+        }
+        if (innerWidth <= 800) {
+          el("task-details").focus({ preventScroll: true });
+          el("task-details").scrollIntoView({ block: "start" });
+        }
+      };
+    });
     details(tasks.find((t) => t.id === selected));
   }
   function details(t) {
@@ -238,19 +254,27 @@ async function actionCenter() {
       implemented: [["measure", "Log results"]],
       measured: [["measure", "Update results"]],
     };
+    const next = {
+      pending: "Check the evidence, then approve, revise or reject the proposed action.",
+      approved: "Make the change in your ad account when ready, then record it here.",
+      rejected: "Reopen this action if you want to reconsider the decision.",
+      implemented: "Log results for a comparable period after the change.",
+      measured: "Review the recorded results or update them when more data is available.",
+    };
     pane.innerHTML = `<div class="row"><h2>${esc(t.title)}</h2><span class="badge">${labels[t.status]}</span></div>
  <p>${esc(t.campaign)}</p>
- <div class="evidence">${facts.map(([k, v]) => `<div><small>${k}</small><strong>${esc(v)}</strong></div>`).join("")}</div>
+ <dl class="evidence" aria-label="Report evidence">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd><strong>${esc(v)}</strong></dd></div>`).join("")}</dl>
  ${t.term ? `<p>Candidate exact-match negative · <b>[${esc(t.term)}]</b></p>` : ""}
- <h3>Implementation plan</h3><p class="instructions">${esc(t.instruction)}</p><p>${esc(t.risk)}</p>
+ <h3>Implementation plan</h3><p class="instructions">${esc(t.instruction)}</p><p class="action-risk"><strong>What to watch</strong> ${esc(t.risk)}</p>
  ${t.advice ? `<div class="agent-summary"><b>${esc(t.advice.provider)} review</b><p>${esc(t.advice.rationale)}</p><p><b>Test</b> · ${esc(t.advice.experiment)}</p><p><b>Stop if</b> · ${esc(t.advice.stop_condition)}</p></div>` : ""}
  ${t.status === "pending" && aiName ? `<div class="ai-action"><button id="action-ai">${icon("spark")} ${t.advice ? "Refresh" : "Get"} AI review</button><p>1 Copilot call · Sends unnamed metrics to ${aiName}. ${aiNotice}</p></div>` : ""}
  ${t.outcome ? outcome(t) : ""}
+ <div class="decision-next"><h3>Next step</h3><p>${next[t.status]}</p>
  <div class="row decisions">${actions[t.status].map(([event, label], i) => `<button data-event="${event}" class="${i ? "" : "primary"}">${label}</button>`).join("")}
  ${t.status === "pending" && t.advice ? '<button id="draft-test">Use AI draft</button>' : ""}</div>
- <div id="decision-editor"></div>
- <h3>Decision history</h3>
- ${t.history.map((h) => `<div class="event"><small>${h.created} UTC · ${esc(h.event)}</small><p>${esc(h.note)}</p></div>`).join("")}`;
+ <div id="decision-editor"></div></div>
+ <details class="decision-history" open><summary>Decision history</summary>
+ ${t.history.map((h) => `<div class="event"><small>${h.created} UTC · ${esc(h.event)}</small><p>${esc(h.note)}</p></div>`).join("")}</details>`;
     pane
       .querySelectorAll("[data-event]")
       .forEach(
@@ -281,13 +305,18 @@ async function actionCenter() {
     const edit = event === "edit",
       measure = event === "measure";
     el("decision-editor").innerHTML = `<form id="decision"><h3>${label}</h3>
+ ${event === "approve" ? "<p>Record approval in this plan. Any account changes are done separately.</p>" : ""}
  ${event === "implement" ? "<p>Confirm you made this change outside AdPilot.</p>" : ""}
  ${measure ? `<p>Enter a comparable follow-up period ending after ${plan.cutoff}.</p><label>Through<input type="date" name="through" required></label><label>Spend (₹)<input type="number" step=".01" min="0" name="spend" required></label><label>Conversions<input type="number" step=".0001" min="0" name="conversions" required></label>` : ""}
  <label>${edit ? "Revised instructions" : "Note (optional)"}<textarea name="note" maxlength="1000" ${edit ? "required" : ""}></textarea></label>
  <div class="row"><button type="button" id="cancel-action">Cancel</button><button class="primary">Confirm</button></div></form>`;
     const form = el("decision");
     if (edit) form.elements.note.value = t.instruction;
-    el("cancel-action").onclick = () => el("decision-editor").replaceChildren();
+    const trigger = document.activeElement;
+    el("cancel-action").onclick = () => {
+      el("decision-editor").replaceChildren();
+      if (trigger instanceof HTMLElement) trigger.focus();
+    };
     form.onsubmit = (e) => {
       e.preventDefault();
       change(t, { event, ...Object.fromEntries(new FormData(form)) });

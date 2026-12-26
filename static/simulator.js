@@ -21,15 +21,21 @@ async function simulator(c) {
  <button id="opt" class="primary">${icon("spark")} Optimize</button></section>
  <p id="invalid" role="alert"></p>
  <div id="scenario">
+ <section class="card scenario-review" aria-labelledby="scenario-heading">
+ <div class="row"><div><h2 id="scenario-heading">Scenario comparison</h2>
+ <p id="scenario-context"></p></div></div>
  <div class="outcomes" id="outcomes" aria-live="polite"></div>
- <section class="card"><div class="row"><h2>Campaign allocation</h2><button id="download">Export CSV ↓</button></div>
- <p>Drag one slider to hold its value and rebalance all others. Optimize clears your adjustment.</p>
- <div class="row key"><div><span></span>Baseline <span></span>Scenario</div><b id="allocated"></b></div>
- <div id="allocation"></div></section>
- <section class="card advice"><div class="row"><h2>Plan review</h2><button id="explain">${icon("spark")} Explain with AI</button></div>
- <p id="summary"></p><p id="explanation" role="status"></p>
- <p>${aiName ? "Optional review sends unnamed metrics and budgets for up to five changes to " + aiName + ". " + aiNotice : "Local mode. Cloud review is off."}</p></section></div>
- <details class="card" open><summary>How estimates work</summary>
+ <div class="row scenario-next">
+ <div><h3>How to test this plan</h3><p id="summary" role="status"></p></div>
+ <button id="explain">${icon("spark")} Explain with AI</button></div>
+ <div id="explanation" role="status"></div>
+ <p class="scenario-disclosure">${aiName ? "Optional review sends unnamed metrics and budgets for up to five changes to " + aiName + ". " + aiNotice : "Local mode. Cloud review is off."}</p>
+ </section>
+ <section class="card allocation-panel"><div class="row"><h2>Campaign allocation</h2><button id="download">Export CSV ↓</button></div>
+ <p>Adjust one campaign to hold its budget and rebalance the others. Optimize resets manual adjustments.</p>
+ <div class="row key"><div><span></span>Historical split <span></span>Scenario</div><b id="allocated"></b></div>
+ <div id="allocation"></div></section></div>
+ <details class="card estimate-notes"><summary>How estimates work</summary>
  <p>Based on ${money(total)} of mature spend across ${rows.length} campaigns, excluding the latest ${c.lag} days. Baseline divides your budget by historical spend share for a comparable period. Campaigns without mature rows are omitted.</p>
  <p>Estimated conversions and revenue equal historical outcomes × √(planned spend / historical spend). Zero spend contributes zero. This illustrative curve assumes diminishing returns. Large changes are especially uncertain. These estimates are not guarantees.</p>
  <p>Limits apply to the scaled baseline. Fewer than 20 clicks, fewer than 3 conversions or missing positive spend or goal value locks that share. At fixed spend, minimizing CPA and maximizing conversions give the same plan.</p></details>`;
@@ -62,9 +68,9 @@ async function simulator(c) {
       $("allocation").innerHTML = plan
         .map((p, i) => {
           const [min, max] = range(plan, i);
-          return `<div class="allocation"><div><strong>#${i + 1} ${escapeText(p.r.campaign)}</strong>
+          return `<div class="allocation"><div><strong>${escapeText(p.r.campaign)}</strong>
  <p>${p.eligible ? (min === max ? "Fixed share" : p.r.conversions >= 20 ? "20+ conversions" : "Limited sample") : "Insufficient data · fixed"} · ${goal === "roas" ? multiple(p.r.roas) + " ROAS" : money(p.r.cpa_inr) + " CPA"}</p></div>
- <div class="tracks"><div></div><div></div></div>
+ <div class="tracks" aria-hidden="true"><div></div><div></div></div>
  <div class="amount"></div>
  <input type="range" aria-label="Budget for ${escapeText(p.r.campaign).replaceAll('"', "&quot;")}" min="${min}" max="${max}" ${min === max ? "disabled" : ""}></div>`;
         })
@@ -99,22 +105,33 @@ async function simulator(c) {
         changes: plan.map((p, i) => [p.r.campaign, amounts[i] - p.base]),
       };
       const formats = [num, money, multiple];
-      $("outcomes").innerHTML = ["Conversions", "CPA", "ROAS"]
-        .map((label, i) => {
-          const diff = before[i] ? 100 * (after[i] / before[i] - 1) : 0;
-          const good = i === 1 ? diff < 0 : diff > 0;
-          return `<div><div class="row">Estimated ${label}<span class="${Math.abs(diff) < 0.005 ? "" : good ? "gain" : "loss"}">${diff >= 0.005 ? "+" : ""}${num(diff)}%</span></div>
- <strong>${formats[i](after[i])}</strong><small>Baseline ${formats[i](before[i])}</small></div>`;
-        })
-        .join("");
+      const labels = ["Conversions", "CPA", "ROAS"];
+      const focus = { conversions: 0, cpa: 1, roas: 2 }[goal];
+      $("scenario-context").textContent =
+        `Both plans use ${money(c.activePlan.budget)}. Estimates use historical results and assume diminishing returns.`;
+      $("outcomes").innerHTML = labels.map((label, i) => {
+        const diff = before[i] ? 100 * (after[i] / before[i] - 1) : null;
+        const changed = diff !== null && Math.abs(diff) >= 0.005;
+        const good = i === 1 ? diff < 0 : diff > 0;
+        const delta = diff === null ? "—" : changed ? `${diff > 0 ? "+" : ""}${num(diff)}%` : "0%";
+        return `<div class="outcome-metric ${i === focus ? "outcome-objective" : ""}">
+          <div class="row"><h3>${label}</h3>${i === focus ? '<span class="outcome-goal">Objective</span>' : ""}</div>
+          <dl><div><dt>Historical split</dt><dd>${formats[i](before[i])}</dd></div>
+          <div><dt>Scenario estimate</dt><dd><strong>${formats[i](after[i])}</strong></dd></div>
+          <div><dt>Change</dt><dd class="${changed ? good ? "gain" : "loss" : ""}">${delta}</dd></div></dl>
+        </div>`;
+      }).join("");
       const largest = Math.max(...plan.map((p) => p.hi));
       $("allocated").textContent = money(sum(amounts)) + " allocated";
       document.querySelectorAll(".allocation").forEach((el, i) => {
         const p = plan[i],
           diff = amounts[i] - p.base;
-        el.querySelector("input").value = amounts[i];
+        const slider = el.querySelector("input");
+        slider.value = amounts[i];
+        slider.setAttribute("aria-valuetext", money(amounts[i]));
+        const change = diff ? `${diff > 0 ? "+" : "−"}${money(Math.abs(diff))}` : "No change";
         el.querySelector(".amount").innerHTML =
-          `<small>${money(p.base)} → </small><b>${money(amounts[i])}</b><p>${diff > 0 ? "+" : ""}${money(diff)}</p>`;
+          `<small>${money(p.base)} → </small><b>${money(amounts[i])}</b><p>${change}</p>`;
         el.querySelectorAll(".tracks div").forEach(
           (bar, j) =>
             (bar.style.width =
@@ -175,16 +192,24 @@ async function simulator(c) {
         });
         const data = await response.json();
         if (version !== revision) return;
-        box.textContent = data.review
-          ? Object.values(data.review)
-              .join(" ")
-              .replace(
-                /#(\d+)/g,
-                (token, i) => plan[Number(i) - 1]?.r.campaign ?? token,
-              )
-          : data.status === "missing_key"
+        if (data.review) {
+          const fields = [
+            ["rationale", "Why this allocation"],
+            ["risk", "What to watch"],
+            ["experiment", "Test and stop condition"],
+          ];
+          box.innerHTML = `<dl class="advice-details">${fields.map(([key, label]) => {
+            const text = data.review[key].replace(
+              /#(\d+)/g,
+              (token, index) => plan[Number(index) - 1]?.r.campaign ?? token,
+            );
+            return `<div><dt>${label}</dt><dd>${escapeText(text)}</dd></div>`;
+          }).join("")}</dl>`;
+        } else {
+          box.textContent = data.status === "missing_key"
             ? aiName + " key missing. Your local simulation is ready."
             : "AI unavailable. Your local simulation is ready.";
+        }
       } catch {
         if (version === revision)
           box.textContent = "AI unavailable. Retry later.";

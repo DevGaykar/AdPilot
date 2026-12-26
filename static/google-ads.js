@@ -14,25 +14,27 @@ function showAdsSource(c) {
 {
   const modal = document.createElement("dialog");
   modal.id = "ads";
+  modal.className = "report-dialog";
   modal.setAttribute("aria-labelledby", "ads-title");
+  modal.setAttribute("aria-describedby", "ads-intro");
   modal.innerHTML = `<form id="ads-form">
- <div class="row"><h2 id="ads-title">Import from Google Ads</h2><button type="button" id="ads-close" aria-label="Close Google Ads">×</button></div>
- <p>Read-only Search reporting · INR accounts</p>
- <div id="ads-tabs"><button type="button" id="ads-live">My account</button><button type="button" id="ads-sample">Try sample data</button></div>
+ <div class="row dialog-heading"><h2 id="ads-title">Import from Google Ads</h2><button type="button" id="ads-close" class="dialog-close" aria-label="Close Google Ads">×</button></div>
+ <p id="ads-intro">Import Search campaign and search term reports from an INR account. AdPilot has read-only access.</p>
+ <div id="ads-tabs" role="group" aria-label="Data source"><button type="button" id="ads-live">My account</button><button type="button" id="ads-sample">Sample data</button></div>
  <div id="ads-info" role="status"></div>
  <button id="ads-verify" type="button" hidden>Verify connection</button>
- <fieldset id="ads-dates" hidden>
- <label>Reporting period<select id="ads-period"><option value="7">Last 7 complete days</option><option value="14">Last 14 complete days</option><option value="30" selected>Last 30 complete days</option><option value="90">Last 90 complete days</option><option value="custom">Custom dates</option></select></label>
- <div class="ads-fields">
+ <fieldset id="ads-dates" class="dialog-fields" hidden>
+ <legend>Import settings</legend>
+ <label class="field-wide">Reporting period<select id="ads-period"><option value="7">Last 7 complete days</option><option value="14">Last 14 complete days</option><option value="30" selected>Last 30 complete days</option><option value="90">Last 90 complete days</option><option value="custom">Custom dates</option></select></label>
  <label>Start date<input type="date" required id="ads-start"></label>
  <label>End date<input type="date" required id="ads-end"></label>
  <label>Target CPA (₹)<input type="number" id="ads-target" required min="0.01" max="100000000" step=".01" value="300"></label>
  <label>Conversion lag (days)<input type="number" required min="0" max="365" id="ads-lag" value="7"></label>
- </div>
- <p>Replaces both reports in this tab. Saved plans stay intact. Google may omit queries. Check that conversion goals and values are comparable.</p>
- <button class="primary" id="ads-submit">Import reports</button>
+ <p class="field-wide">This replaces both reports in this tab. Saved plans stay intact. Google may omit queries. Check that conversion goals and values are comparable.</p>
  </fieldset>
- <p id="ads-error" role="alert"></p>
+ <p id="ads-progress" class="form-progress" role="status"></p>
+ <p id="ads-error" class="form-error" role="alert" tabindex="-1"></p>
+ <div class="row dialog-actions" id="ads-actions" hidden><button class="primary" id="ads-submit">Import reports</button></div>
  </form>`;
   document.body.append(modal);
   const form = $("ads-form"),
@@ -58,20 +60,27 @@ function showAdsSource(c) {
       );
     return result;
   }
-  async function run(action) {
+  async function run(message, action) {
     if (busy) return;
     busy = true;
-    form.setAttribute("aria-busy", "true");
+    const trigger = document.activeElement;
+    const controls = [...form.elements].filter((control) => !control.disabled);
+    $("ads-progress").textContent = message;
     error.textContent = "";
-    for (const control of form.elements) control.disabled = true;
+    controls.forEach((control) => { control.disabled = true; });
     try {
       await action();
     } catch (e) {
       error.textContent = e.message;
     } finally {
       busy = false;
-      for (const control of form.elements) control.disabled = false;
-      form.removeAttribute("aria-busy");
+      controls.forEach((control) => { control.disabled = false; });
+      $("ads-progress").textContent = "";
+      if (modal.open) {
+        if (error.textContent) error.focus();
+        else if (trigger?.closest("[hidden]")) $("ads-period").focus();
+        else trigger?.focus();
+      }
     }
   }
   function preset() {
@@ -85,6 +94,7 @@ function showAdsSource(c) {
   function ready(date) {
     today = date;
     dates.hidden = false;
+    $("ads-actions").hidden = false;
     $("ads-verify").hidden = true;
     $("ads-start").max = $("ads-end").max = today;
     if ($("ads-period").value === "custom") $("ads-period").value = "30";
@@ -96,6 +106,7 @@ function showAdsSource(c) {
   function choose(isSample) {
     sample = isSample;
     dates.hidden = true;
+    $("ads-actions").hidden = true;
     $("ads-verify").hidden = true;
     $("ads-live").setAttribute("aria-pressed", String(!sample));
     $("ads-sample").setAttribute("aria-pressed", String(sample));
@@ -110,8 +121,8 @@ function showAdsSource(c) {
       );
       return;
     }
-    run(async () => {
-      info.textContent = "Checking local configuration…";
+    info.textContent = "";
+    run("Checking local configuration…", async () => {
       const status = await call("status");
       if (status.missing.length) {
         info.innerHTML = `<strong>Connect your advertiser account</strong><p>Set the missing or invalid values in your local .env file. Use a Desktop OAuth client and a Google Ads developer token.</p>
@@ -141,7 +152,7 @@ function showAdsSource(c) {
   $("ads-start").onchange = $("ads-end").onchange = () =>
     ($("ads-period").value = "custom");
   $("ads-verify").onclick = () =>
-    run(async () => {
+    run("Verifying access to your Google Ads account…", async () => {
       const account = await call("verify", {});
       info.textContent = `${account.test ? "Test account · " : ""}${account.name} · •••• ${account.last4} · INR · ${account.timezone}`;
       ready(account.today);
@@ -151,57 +162,54 @@ function showAdsSource(c) {
     const start = $("ads-start").value,
       end = $("ads-end").value;
     if (end < start || Date.parse(end) - Date.parse(start) >= 90 * 86400000) {
-      error.textContent = "Choose a range of 1 to 90 days.";
+      error.textContent = "Choose a range of 1 to 90 days. The end date must be on or after the start date.";
+      error.focus();
       return;
     }
-    run(async () => {
-      const button = $("ads-submit"),
-        label = button.textContent;
-      button.textContent = "Importing both reports…";
-      try {
-        const result = await call("import", { start, end, sample });
-        const ads = {
-          start,
-          end,
-          sample,
-          name: result.name,
-          last4: result.last4,
-          timezone: result.timezone,
-          campaignCount: result.campaigns.count,
-          termCount: result.terms.count,
-          time: new Date().toLocaleString(),
+    run("Importing campaign and search term reports…", async () => {
+      const result = await call("import", { start, end, sample });
+      const ads = {
+        start,
+        end,
+        sample,
+        name: result.name,
+        last4: result.last4,
+        timezone: result.timezone,
+        campaignCount: result.campaigns.count,
+        termCount: result.terms.count,
+        time: new Date().toLocaleString(),
+      };
+      const updates = {};
+      for (const kind of ["campaigns", "terms"]) {
+        const filename = `${sample ? "Sample Ads" : result.test ? "Test Ads" : "Google Ads"} ${result.last4} ${kind} ${start} to ${end}.csv`;
+        const file = new File([result[kind].csv], filename, {
+          type: "text/csv",
+        });
+        const config = {
+          file,
+          ads,
+          as_of: result.today,
+          target: $("ads-target").value,
+          lag: $("ads-lag").value,
+          demo: false,
         };
-        const updates = {};
-        for (const kind of ["campaigns", "terms"]) {
-          const filename = `${sample ? "Sample Ads" : result.test ? "Test Ads" : "Google Ads"} ${result.last4} ${kind} ${start} to ${end}.csv`;
-          const file = new File([result[kind].csv], filename, {
-            type: "text/csv",
-          });
-          const config = {
-            file,
-            ads,
-            as_of: result.today,
-            target: $("ads-target").value,
-            lag: $("ads-lag").value,
-            demo: false,
-          };
-          const empty = !result[kind].count;
-          const data = empty
-            ? { terms: [], reported_inr: 0, review_inr: 0 }
-            : await post(kind === "terms" ? "analyze" : "campaigns", config);
-          updates[kind] = { ...config, data, empty };
-        }
-        Object.assign(state, updates);
-        actionSource = "campaigns";
-        $("ai-chat").checked = false;
-        $("depth").hidden = true;
-        document.dispatchEvent(new Event("reportloaded"));
-        modal.close();
-        if (page === "overview") render();
-        else location.hash = "overview";
-      } finally {
-        button.textContent = label;
+        const empty = !result[kind].count;
+        const data = empty
+          ? { terms: [], reported_inr: 0, review_inr: 0 }
+          : await post(kind === "terms" ? "analyze" : "campaigns", config);
+        updates[kind] = { ...config, data, empty };
       }
+      Object.assign(state, updates);
+      actionSource = "campaigns";
+      $("ai-chat").checked = false;
+      $("depth").hidden = true;
+      document.dispatchEvent(new Event("reportloaded"));
+      modal.close();
+      reportFeedback(sample
+        ? "Sample campaign and search term reports imported."
+        : "Google Ads campaign and search term reports imported.");
+      if (page === "overview") render();
+      else location.hash = "overview";
     });
   };
 }

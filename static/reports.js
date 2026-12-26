@@ -10,7 +10,7 @@ async function downloadReport(kind, budget) {
   const c = state[kind];
   const source = c.demo ? "AdPilot demo · " + kind : c.file.name;
   button.disabled = true;
-  $("status").textContent = "";
+  reportFeedback("Preparing your PDF…", "progress");
   try {
     const options = { method: "POST" };
     let url = "/api/v1/reports/";
@@ -51,9 +51,10 @@ async function downloadReport(kind, budget) {
     link.href = URL.createObjectURL(await response.blob());
     link.download = `AdPilot-${budget ? "budget" : kind}-${c.as_of}.pdf`;
     link.click();
+    reportFeedback("PDF download started.");
     setTimeout(() => URL.revokeObjectURL(link.href), 1500);
   } catch (e) {
-    $("status").textContent = e.message;
+    reportFeedback(e.message, "error");
   } finally {
     button.disabled = false;
   }
