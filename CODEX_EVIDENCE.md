@@ -2,6 +2,8 @@
 
 AdPilot helps a small business owner turn a search ads report into a budget decision they can measure. The judge workflow runs locally with synthetic data and takes an owner from reviewing flagged spend to saving a forecast, uploading follow-up results and recording a decision. Start with the [runnable release and setup](README.md#runnable-release) and the [Budget Experiments walkthrough](README.md#demo-a-budget-experiment).
 
+The [redacted per-turn appendix](CODEX_TURN_APPENDIX.md) records UTC timestamps, request and response summaries, Codex capabilities, model and effort settings, token usage, and related commits for the available thread. It also covers the two independent design assessments and the public-demo work after `v0.1.0`.
+
 ## Lifecycle evidence
 
 | Stage | Codex capability and why it fit | Outcome and evidence |
@@ -29,7 +31,7 @@ These are the recorded Codex desktop turn settings for the development work. The
 | Initial search-term audit and FastAPI milestones completed before the recorded handoff | Unverified | Unverified | Commit history establishes the outputs. |
 | Campaign analytics, AI insights and first interactive dashboard | `gpt-6.3-astra` | Low | Existing backend and dashboard increments with focused verification. |
 | Budget Lab, conversational Copilot, provider routing, Copilot 2.0, Action Center, PDFs and Google Ads | `gpt-6.3-astra` | Medium | Changes crossing numerical logic, providers, persistence, or UI and API boundaries. |
-| Initial design assessment and Phase 1 visual foundation | `gpt-6.3-astra` | Medium | Product brief, design system, responsive foundation and independent assessment. Separate assessor effort is unverified. |
+| Initial design assessment and Phase 1 visual foundation | `gpt-6.3-astra` | Medium | Product brief, design system, responsive foundation and independent assessment. Separate assessor settings are recorded in the appendix. |
 | Phase 2 application shell and navigation | `gpt-6.2-sol` | Low | Shell, toolbar, navigation and keyboard entry point. |
 | Phases 3–8, consolidated UI release, Budget Experiments, and submission readiness | `gpt-6.2-sol` | Medium | Decision-focused screens, cross-feature forecast persistence, browser QA and release reproduction. |
 
