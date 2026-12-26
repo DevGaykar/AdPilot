@@ -1,6 +1,21 @@
 # AdPilot | Interactive search advertising dashboard
 
-Run `uv run uvicorn main:app --reload` and open [AdPilot](http://127.0.0.1:8000/).
+AdPilot helps small business owners find search ad spend worth reviewing, test a budget change and record what happened. The local demo works with synthetic reports and requires no API keys.
+
+## Runnable release
+
+Install [uv](https://docs.astral.sh/uv/) and use Python 3.11 or later. Clone the tagged source and start AdPilot locally.
+
+```sh
+git clone --branch v0.1.0 https://github.com/DevGaykar/AdPilot.git
+cd AdPilot
+uv sync --locked
+uv run --locked uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+Open [AdPilot](http://127.0.0.1:8000/) and follow the [Budget Experiments walkthrough](#demo-a-budget-experiment). If Windows rejects a uv hardlink, retry installation with `uv sync --locked --link-mode copy`. Keep this single-user app on loopback.
+
+Challenge reviewers can find the development stages, Codex model and effort record, and verification commands in the [Codex Evidence Pack](CODEX_EVIDENCE.md). Repository guidance is in [AGENTS.md](AGENTS.md).
 The dashboard runs locally with no frontend build or API key required.
 
 ### Google Ads import
