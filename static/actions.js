@@ -217,6 +217,7 @@ async function actionCenter() {
           <p>Use the campaign CSV format. Include only dates in this window and allow ${plan.lag} days after it ends.
           ${follow ? "Replacing the report clears the current decision and keeps it in decision history." : ""}</p>
           <label>Campaign CSV<input name="file" type="file" accept=".csv" required></label>
+          ${publicDemo ? '<button id="load-demo-followup" type="button">Load sample follow-up</button> <a href="/samples/followup" download>Download sample CSV</a>' : ""}
           <div class="experiment-dates">
             <label>Start date<input name="start" type="date" value="${follow?.start ?? ""}" required></label>
             <label>End date<input name="end" type="date" value="${follow?.end ?? ""}" required></label>
@@ -244,6 +245,17 @@ async function actionCenter() {
       renderPlan();
       el("experiment-title").focus();
     }
+    if (ready && publicDemo) el("load-demo-followup").onclick = () => run(async () => {
+      const response = await fetch("/samples/followup");
+      if (!response.ok) throw Error("Could not load the sample follow-up.");
+      const form = el("experiment-followup");
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([await response.blob()], "demo_experiment_followup.csv"));
+      form.elements.file.files = transfer.files;
+      form.elements.start.value = "2026-12-22";
+      form.elements.end.value = "2027-01-04";
+      form.elements.cutoff.value = "2027-01-11";
+    });
     if (ready) el("experiment-followup").onsubmit = (event) => {
       event.preventDefault();
       const { file, ...fields } = Object.fromEntries(new FormData(event.currentTarget));

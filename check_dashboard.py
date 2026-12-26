@@ -232,7 +232,7 @@ def check_enlarged_navigation(page):
     page.set_viewport_size({"width": 1360, "height": 950})
 
 
-def check_budget_experiment(page):
+def check_budget_experiment(page, public_demo=False):
     page.click('nav a[href="#budget"]')
     page.fill("#budget", "50000")
     page.select_option("#goal", "roas")
@@ -251,9 +251,13 @@ def check_budget_experiment(page):
     page.click("#decision .primary")
     expect(page.locator("#task-details .badge")).to_have_text("Implemented")
     form = page.locator("#experiment-followup")
-    form.locator('[name="file"]').set_input_files("demo_experiment_followup.csv")
-    for field, value in [("start", "2026-12-22"), ("end", "2027-01-04"), ("cutoff", "2027-01-11")]:
-        form.locator(f'[name="{field}"]').fill(value)
+    if public_demo:
+        form.get_by_role("button", name="Load sample follow-up").click()
+        expect(form.locator('[name="cutoff"]')).to_have_value("2027-01-11")
+    else:
+        form.locator('[name="file"]').set_input_files("demo_experiment_followup.csv")
+        for field, value in [("start", "2026-12-22"), ("end", "2027-01-04"), ("cutoff", "2027-01-11")]:
+            form.locator(f'[name="{field}"]').fill(value)
     form.get_by_role("button", name="Compare results").click()
     expect(page.locator("#task-details .badge")).to_have_text("Measured")
     comparison = page.get_by_role("table", name="Forecast and observed results")
@@ -541,7 +545,37 @@ def check(port, live=False):
         browser.close()
 
 
+def check_public_demo(url):
+    with sync_playwright() as runtime:
+        browser = runtime.chromium.launch(channel="msedge")
+        page = browser.new_page(viewport={"width": 1360, "height": 950})
+        page.goto(url)
+        expect(page.locator("#demo-note")).to_be_visible()
+        expect(page.locator("#ads-open")).to_be_hidden()
+        assert page.request.get(url + "/api/v1/provider").json()["provider"] == "local"
+        check_budget_experiment(page, public_demo=True)
+        plans = page.request.get(url + "/api/v1/actions").json()
+        identifier = plans[0]["id"]
+        stranger = browser.new_page()
+        stranger.goto(url)
+        expect(stranger.locator("#demo-note")).to_be_visible()
+        assert stranger.request.get(url + "/api/v1/actions").json() == []
+        assert stranger.request.get(url + f"/api/v1/actions/{identifier}").status == 404
+        assert stranger.request.get(url + f"/api/v1/reports/plans/{identifier}").status == 404
+        assert page.request.get(url + "/api/v1/google-ads/status").status == 404
+        assert page.request.post(url + "/api/v1/campaigns?as_of=2026-12-26",
+            multipart={"file": {"name": "private.csv", "mimeType": "text/csv", "buffer": b"private"}}).status == 422
+        browser.close()
+        print("Public demo experiment, PDF, and visitor isolation passed.", flush=True)
+
+
 if __name__ == "__main__":
+    if "--public-url" in sys.argv:
+        check_public_demo(sys.argv[sys.argv.index("--public-url") + 1].rstrip("/"))
+        sys.exit(0)
+    public_demo = "--public-demo" in sys.argv
+    if public_demo:
+        os.environ["ADPILOT_PUBLIC_DEMO"] = "1"
     os.environ["GOOGLE_ADS_CUSTOMER_ID"] = ""
     live = "--live-gemini" in sys.argv or "--live-action" in sys.argv
     if live:
@@ -561,7 +595,10 @@ if __name__ == "__main__":
             time.sleep(.05)
         try:
             assert server.started, "Test server failed to start"
-            check(sock.getsockname()[1], live)
+            if public_demo:
+                check_public_demo(f"http://127.0.0.1:{sock.getsockname()[1]}")
+            else:
+                check(sock.getsockname()[1], live)
         finally:
             server.should_exit = True
             thread.join(timeout=5)

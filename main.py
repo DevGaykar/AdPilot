@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 import actions
+import demo_mode
 import experiments
 import google_ads
 import reports
@@ -24,13 +25,14 @@ from providers import provider
 from agent import Findings, Turn, run_agent, usage
 
 app = FastAPI(title="AdPilot")
+app.add_middleware(demo_mode.DemoIsolation)
 app.include_router(actions.router)
 app.include_router(google_ads.router)
 
 
 @app.get("/api/v1/provider")
 def active_provider():
-    return {"provider": provider()}
+    return {"provider": provider(), "public_demo": True} if demo_mode.enabled() else {"provider": provider()}
 
 
 @app.post("/api/v1/copilot")
@@ -62,6 +64,7 @@ def budget_review(scenario: Scenario):
 
 LIMIT = 2_000_000
 ROOT = Path(__file__).resolve().parent
+PUBLIC_SAMPLES = ("demo_public_campaigns.csv", "demo.csv", "demo_experiment_followup.csv")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 
@@ -73,6 +76,8 @@ def dashboard():
 @app.get("/samples/{kind}")
 def sample_csv(kind: str):
     samples = {"terms": "demo.csv", "campaigns": "campaign_demo.csv"}
+    if demo_mode.enabled():
+        samples.update(campaigns=PUBLIC_SAMPLES[0], followup=PUBLIC_SAMPLES[2])
     if kind not in samples:
         raise HTTPException(404)
     return FileResponse(ROOT / samples[kind], filename=samples[kind])
@@ -122,6 +127,11 @@ def read_upload(file):
     raw = file.file.read(LIMIT + 1)
     if len(raw) > LIMIT:
         raise HTTPException(413, "CSV exceeds 2 MB")
+    if demo_mode.enabled():
+        def normalized(data):
+            return data.replace(b"\r\n", b"\n").removeprefix(b"\xef\xbb\xbf").strip()
+        if not any(normalized(raw) == normalized((ROOT / sample).read_bytes()) for sample in PUBLIC_SAMPLES):
+            raise HTTPException(422, "The public demo accepts only the included synthetic reports.")
     return raw
 
 

@@ -128,10 +128,10 @@ async function post(path, config, ai = false) {
 async function load(kind, config) {
   if (!config) {
     let file = demoFile();
-    if (kind === "terms") {
-      const res = await fetch("/samples/terms");
-      if (!res.ok) throw Error("Could not load search demo.");
-      file = new File([await res.blob()], "demo.csv");
+    if (kind === "terms" || publicDemo) {
+      const res = await fetch("/samples/" + kind);
+      if (!res.ok) throw Error("Could not load the demo report.");
+      file = new File([await res.blob()], kind === "terms" ? "demo.csv" : "campaigns.csv");
     }
     config = {
       file,
@@ -672,10 +672,14 @@ reportFeedback("Loading reports…", "progress");
 $("upload").disabled = $("settings").disabled = $("date").disabled = true;
 let aiName = "";
 let aiNotice = "";
+let publicDemo = false;
 async function loadProvider() {
   const config = await fetch("/api/v1/provider")
     .then((r) => r.json())
     .catch(() => ({}));
+  publicDemo = config.public_demo === true;
+  $("demo-note").hidden = !publicDemo;
+  $("ads-open").hidden = $("upload").hidden = publicDemo;
   aiName =
     config.provider === "gemini"
       ? "Gemini"
@@ -695,7 +699,8 @@ async function loadProvider() {
     : "Cloud interpretation is off.";
 }
 document.addEventListener("DOMContentLoaded", () => {
-  Promise.all([load("campaigns"), load("terms"), loadProvider()])
+  loadProvider()
+    .then(() => Promise.all([load("campaigns"), load("terms")]))
     .then(() => {
       $("status").textContent = "";
       $("upload").disabled = $("settings").disabled = $("date").disabled = false;

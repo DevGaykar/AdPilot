@@ -6,6 +6,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
 from openai import OpenAI
+from demo_mode import enabled as demo_enabled
 
 load_dotenv(Path(__file__).with_name(".env"), override=False, interpolate=False)
 
@@ -13,6 +14,8 @@ MODELS = {"gemini": "gemini-3.5-flash-lite", "openai": "gpt-6.3-astra"}
 
 
 def provider():
+    if demo_enabled():
+        return "local"
     name = os.getenv("AI_PROVIDER", "gemini").strip().lower()
     return name if name in MODELS else "local"
 

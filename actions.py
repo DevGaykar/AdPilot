@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from insights import classify
+from demo_mode import enabled as demo_enabled, workspace
 from providers import fallback, generate, provider
 from usage import usage
 
@@ -42,7 +43,12 @@ FIELDS = "id,title,kind,cutoff,target,lag,created"
 
 @contextmanager
 def connect(write=False):
-    with closing(sqlite3.connect(DB)) as db, db:
+    path = workspace.get() if demo_enabled() else DB
+    if path is None:
+        raise HTTPException(403, "Open the dashboard to start a demo workspace.")
+    with closing(sqlite3.connect(path)) as db, db:
+        if demo_enabled():
+            db.execute("PRAGMA max_page_count=512")
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.executescript(SCHEMA)

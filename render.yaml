@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: adpilot-challenge-demo
+    runtime: python
+    plan: free
+    buildCommand: uv sync --locked --no-dev
+    startCommand: uv run --locked --no-dev uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1 --limit-concurrency 24
+    healthCheckPath: /health
+    envVars:
+      - key: ADPILOT_PUBLIC_DEMO
+        value: "1"
+      - key: PYTHON_VERSION
+        value: "3.14.7"

@@ -11,4 +11,5 @@ google-ads.yaml
 *.csv
 !demo.csv
 !demo_experiment_followup.csv
+!demo_public_campaigns.csv
 .pytest_cache/

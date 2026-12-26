@@ -16,6 +16,21 @@ uv run --locked uvicorn main:app --host 127.0.0.1 --port 8000
 Open [AdPilot](http://127.0.0.1:8000/) and follow the [Budget Experiments walkthrough](#demo-a-budget-experiment). If Windows rejects a uv hardlink, retry installation with `uv sync --locked --link-mode copy`. Keep this single-user app on loopback.
 
 Challenge reviewers can find the development stages, Codex model and effort record, and verification commands in the [Codex Evidence Pack](CODEX_EVIDENCE.md). Repository guidance is in [AGENTS.md](AGENTS.md).
+
+## Public synthetic demo
+
+The public demo uses a temporary SQLite database per browser session. Workspaces expire after one hour or a service restart. Only bundled synthetic CSVs are accepted, and cloud model calls and Google Ads import are disabled. Use synthetic test notes as well. The hosted configuration uses one worker because workspace assignments are held in process memory.
+
+The included [Render configuration](render.yaml) defines a free Python web service with no credentials. For a manual [Render Web Service](https://render.com/docs/web-services), use the build and start commands in that file and set `ADPILOT_PUBLIC_DEMO=1`. The free service can sleep while idle, and its local files are ephemeral. See [Render's free service limits](https://render.com/docs/free).
+
+Run the public workflow check with Edge and no model keys.
+
+```sh
+uv run --locked --with playwright python check_dashboard.py --public-demo
+uv run --locked --with playwright python check_dashboard.py --public-url https://YOUR-DEMO-HOST
+```
+
+The public check saves a scenario, records approval and implementation, loads the included follow-up, verifies the comparison and PDF, and opens a second browser context to test workspace isolation.
 The dashboard runs locally with no frontend build or API key required.
 
 ### Google Ads import
