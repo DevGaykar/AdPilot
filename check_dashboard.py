@@ -232,6 +232,47 @@ def check_enlarged_navigation(page):
     page.set_viewport_size({"width": 1360, "height": 950})
 
 
+def check_budget_experiment(page):
+    page.click('nav a[href="#budget"]')
+    page.fill("#budget", "50000")
+    page.select_option("#goal", "roas")
+    slider = page.locator(".allocation input:enabled").first
+    slider.press("End")
+    pinned = int(slider.input_value())
+    page.click("#save-experiment")
+    expect(page.locator("#experiment-title")).to_be_visible()
+    expect(page.locator(".experiment-card")).to_contain_text("Maximize ROAS")
+    page.get_by_text("View campaign allocations", exact=True).click()
+    expect(page.get_by_role("table", name="Saved campaign allocations")).to_contain_text(f"{pinned:,}")
+    page.click('[data-event="approve"]')
+    page.click("#decision .primary")
+    expect(page.locator("#task-details .badge")).to_have_text("Approved")
+    page.click('[data-event="implement"]')
+    page.click("#decision .primary")
+    expect(page.locator("#task-details .badge")).to_have_text("Implemented")
+    form = page.locator("#experiment-followup")
+    form.locator('[name="file"]').set_input_files("demo_experiment_followup.csv")
+    for field, value in [("start", "2026-12-22"), ("end", "2027-01-04"), ("cutoff", "2027-01-11")]:
+        form.locator(f'[name="{field}"]').fill(value)
+    form.get_by_role("button", name="Compare results").click()
+    expect(page.locator("#task-details .badge")).to_have_text("Measured")
+    comparison = page.get_by_role("table", name="Forecast and observed results")
+    conversions = comparison.get_by_role("rowheader", name="Conversions").locator("..")
+    expect(conversions.locator("td").last).to_have_text("189")
+    decision = page.locator("#experiment-decision")
+    decision.locator("select").select_option("adjust")
+    decision.locator("textarea").fill("Review the CPA before scaling.")
+    decision.get_by_role("button", name="Record decision").click()
+    expect(page.locator(".experiment-observed")).to_contain_text("Review the CPA before scaling.")
+    check_pdf(page, "#plan-pdf", "budget-experiment", "Budget experiment comparison")
+    page.reload()
+    expect(page.locator(".experiment-observed")).to_contain_text("Review the CPA before scaling.")
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if os.getenv("EXPERIMENT_SCREENSHOT"):
+        page.screenshot(path=os.environ["EXPERIMENT_SCREENSHOT"], full_page=True)
+
+
 def check_foundation(page):
     """Check the shared type, navigation and figures across layout breakpoints."""
     assert page.evaluate("""async () => {
@@ -493,6 +534,7 @@ def check(port, live=False):
             page.click('nav a[href="#budget"]')
             expect(page.locator(".allocation")).to_have_count(4)
             assert page.locator("#explain").is_visible() == (provider == "openai")
+        check_budget_experiment(page)
         assert not errors, errors
         page.context.close()
         print("Dashboard workflows and PDF downloads passed.", flush=True)

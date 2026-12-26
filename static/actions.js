@@ -1,4 +1,6 @@
 // Saved action plans are separate from the temporary dashboard reports.
+let requestedActionPlan;
+
 async function actionCenter() {
   const host = $("review");
   const api = "/api/v1/actions";
@@ -18,7 +20,7 @@ async function actionCenter() {
     busy = false;
   host.innerHTML = `
  <section class="card save-strip">
- <div><h2>Build a plan from a report</h2><p>Save a copy of the report data on this AdPilot instance to review actions later. Budget Lab allocations stay in the simulator.</p></div>
+ <div><h2>Build a plan from a report</h2><p>Save a report to review suggested actions. To save a forecast and its allocation for a test, use Save experiment in <a href="#budget">Budget Lab</a>.</p></div>
  <label for="plan-source">Report to save<select id="plan-source"></select></label>
  <button class="primary" id="save-plan">Save plan</button></section>
  <p id="plan-error" role="alert"></p><p id="plan-progress" role="status"></p>
@@ -28,6 +30,7 @@ async function actionCenter() {
  <p id="plan-meta"></p>
  <details id="snapshot"><summary>View saved report</summary><div class="scroll" id="snapshot-data" role="region" aria-label="Saved report data" tabindex="0"></div></details>
  <div id="plan-stats"></div>
+ <div id="experiment-panel"></div>
  <div class="action-columns"><div class="card queue"><div class="row"><h2>Action queue</h2><select id="task-filter" aria-label="Filter actions"><option value="all">All statuses</option>${Object.entries(
    labels,
  )
@@ -171,6 +174,93 @@ async function actionCenter() {
     selected = null;
     renderPlan();
   };
+  function renderExperiment(experiment, task) {
+    const panel = el("experiment-panel");
+    if (!experiment) {
+      panel.replaceChildren();
+      return;
+    }
+    const follow = experiment.followup;
+    const observed = follow?.totals;
+    const actual = new Map((follow?.campaigns ?? []).map((row) => [row.campaign, row.cost_inr]));
+    const ready = ["implemented", "measured"].includes(task.status);
+    const lines = [
+      ["Spend", money, experiment.budget, experiment.budget, observed?.cost_inr],
+      ["Conversions", num, experiment.before[0], experiment.after[0], observed?.conversions],
+      ["CPA", money, experiment.before[1], experiment.after[1], observed?.cpa_inr],
+      ["ROAS", multiple, experiment.before[2], experiment.after[2], observed?.roas],
+    ];
+    const table = (title, headers, rows) => `<div class="scroll experiment-table" role="region" aria-label="${title}" tabindex="0">
+      <table aria-label="${title}"><thead><tr>${headers.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(([label, ...values]) => `<tr><th scope="row">${esc(label)}</th>${values.map((v) => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    const goal = { conversions: "Maximize conversions", cpa: "Minimize CPA", roas: "Maximize ROAS" }[experiment.goal];
+    panel.innerHTML = `<section class="card experiment-card" aria-labelledby="experiment-title">
+      <div class="row"><h2 id="experiment-title" tabindex="-1">Forecast and follow-up</h2><span class="badge">${labels[task.status]}</span></div>
+      <p>${money(experiment.budget)} · ${goal} · ±${experiment.limit}% cap</p>
+      <p>Baseline data: ${experiment.baseline_start} to ${experiment.baseline_end} (${experiment.baseline_days} days).
+      Both estimates use the same budget and assume diminishing returns. Observed results alone cannot establish causation.</p>
+      ${table("Forecast and observed results", ["Metric", "Historical split estimate", "Scenario forecast", "Observed"],
+        lines.map(([label, format, ...values]) => [label, ...values.map(format)]))}
+      ${follow ? `<div class="experiment-observed">
+        <h3>Follow-up report</h3><p>${esc(follow.source)} · ${follow.start} to ${follow.end} · As of ${follow.cutoff}</p>
+        ${follow.note ? `<p>${esc(follow.note)}</p>` : ""}
+        ${follow.warnings.length ? `<ul class="experiment-warnings">${follow.warnings.map((message) => `<li>${esc(message)}</li>`).join("")}</ul>` : ""}
+        ${follow.missing.length ? `<p>Missing from follow-up: ${esc(follow.missing.join(", "))}</p>` : ""}
+        ${follow.decision ? `<p><strong>Recorded decision:</strong> ${esc(follow.decision)}. ${esc(follow.decision_note)}</p>` : ""}
+      </div>` : `<p>${ready ? "Upload the campaign report for your follow-up window." : "Approve the test and mark it implemented in the action queue to unlock follow-up."}</p>`}
+      <details><summary>View campaign allocations</summary>
+        ${table("Saved campaign allocations", ["Campaign", "Historical split", "Proposed", "Observed spend"],
+          experiment.rows.map((row) => [row.campaign, money(row.baseline), money(row.proposed), money(actual.get(row.campaign))]))}
+      </details>
+      ${ready ? `<details ${follow ? "" : "open"}><summary>${follow ? "Replace follow-up report" : "Upload follow-up report"}</summary>
+        <form id="experiment-followup" class="experiment-form">
+          <p>Use the campaign CSV format. Include only dates in this window and allow ${plan.lag} days after it ends.
+          ${follow ? "Replacing the report clears the current decision and keeps it in decision history." : ""}</p>
+          <label>Campaign CSV<input name="file" type="file" accept=".csv" required></label>
+          <div class="experiment-dates">
+            <label>Start date<input name="start" type="date" value="${follow?.start ?? ""}" required></label>
+            <label>End date<input name="end" type="date" value="${follow?.end ?? ""}" required></label>
+            <label>Data as of<input name="cutoff" type="date" value="${follow?.cutoff ?? new Date().toISOString().slice(0, 10)}" required></label>
+          </div>
+          <label>Notes about the test<textarea name="note" maxlength="1000">${esc(follow?.note ?? "")}</textarea></label>
+          <button class="primary">Compare results</button>
+        </form>
+      </details>` : ""}
+      ${follow ? `<form id="experiment-decision" class="experiment-form">
+        <h3>Decide what to do next</h3>
+        <label>Decision<select name="decision" required><option value="">Choose a decision</option>
+          ${["continue", "adjust", "stop"].map((value) => `<option value="${value}" ${follow.decision === value ? "selected" : ""}>${value[0].toUpperCase() + value.slice(1)}</option>`).join("")}
+        </select></label>
+        <label>Reason<textarea name="note" maxlength="1000">${esc(follow.decision_note ?? "")}</textarea></label>
+        <button class="primary">Record decision</button>
+      </form>` : ""}
+    </section>`;
+
+    async function updateExperiment(path, options) {
+      const response = await fetch(`/api/v1/experiments/${plan.id}/${path}`, options);
+      const data = await response.json();
+      if (!response.ok) throw Error(typeof data.detail === "string" ? data.detail : "Check the experiment fields and try again.");
+      plan = await request("/" + plan.id);
+      renderPlan();
+      el("experiment-title").focus();
+    }
+    if (ready) el("experiment-followup").onsubmit = (event) => {
+      event.preventDefault();
+      const { file, ...fields } = Object.fromEntries(new FormData(event.currentTarget));
+      const body = new FormData();
+      body.append("file", file);
+      body.append("details", JSON.stringify({ ...fields, version: task.version }));
+      run(() => updateExperiment("followup", { method: "POST", body }));
+    };
+    if (follow) el("experiment-decision").onsubmit = (event) => {
+      event.preventDefault();
+      const fields = Object.fromEntries(new FormData(event.currentTarget));
+      run(() => updateExperiment("decision", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...fields, version: task.version }),
+      }));
+    };
+  }
   function renderPlan() {
     const tasks = plan.tasks;
     const count = (status) => tasks.filter((t) => t.status === status).length;
@@ -197,6 +287,7 @@ async function actionCenter() {
     ]
       .map(([k, v]) => `<div><small>${k}</small><strong>${v}</strong></div>`)
       .join("");
+    renderExperiment(plan.experiment, tasks[0]);
     const shown = tasks.filter((t) => filter === "all" || t.status === filter);
     if (!shown.some((t) => t.id === selected)) selected = shown[0]?.id;
     const list = el("task-list");
@@ -230,7 +321,7 @@ async function actionCenter() {
       pane.textContent = "Select a different status or save another report.";
       return;
     }
-    const facts = [["Spend", money(t.spend)]];
+    const facts = [[plan.experiment ? "Historical spend" : "Spend", money(t.spend)]];
     if (t.average)
       facts.push(["Prior daily average", money(t.average)], ["Day", t.day]);
     else
@@ -251,15 +342,19 @@ async function actionCenter() {
         ["reopen", "Reopen"],
       ],
       rejected: [["reopen", "Reopen"]],
-      implemented: [["measure", "Log results"]],
-      measured: [["measure", "Update results"]],
+      implemented: plan.experiment ? [] : [["measure", "Log results"]],
+      measured: plan.experiment ? [] : [["measure", "Update results"]],
     };
     const next = {
       pending: "Check the evidence, then approve, revise or reject the proposed action.",
       approved: "Make the change in your ad account when ready, then record it here.",
       rejected: "Reopen this action if you want to reconsider the decision.",
-      implemented: "Log results for a comparable period after the change.",
-      measured: "Review the recorded results or update them when more data is available.",
+      implemented: plan.experiment
+        ? "Upload a comparable campaign CSV in Forecast and follow-up."
+        : "Log results for a comparable period after the change.",
+      measured: plan.experiment
+        ? "Review the forecast comparison, then record your decision."
+        : "Review the recorded results or update them when more data is available.",
     };
     pane.innerHTML = `<div class="row"><h2>${esc(t.title)}</h2><span class="badge">${labels[t.status]}</span></div>
  <p>${esc(t.campaign)}</p>
@@ -334,5 +429,7 @@ async function actionCenter() {
       renderPlan();
     });
   }
-  await run(() => refresh());
+  const requested = requestedActionPlan;
+  requestedActionPlan = undefined;
+  await run(() => refresh(requested));
 }

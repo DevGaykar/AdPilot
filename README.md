@@ -224,6 +224,15 @@ row number with historical spend, conversions and revenue. It provides
 commentary only. Keep this unauthenticated server local, especially when
 using a paid key. Without a key, simulation and export still work.
 
+### Demo a budget experiment
+
+1. Start with the built-in campaign demo. In Budget Lab, enter **₹50,000**, select **Maximize ROAS** and **Balanced · ±25%**, then click **Save experiment**.
+2. In Action Center, expand the saved allocations. Review the test instructions and stop condition in the action queue. Approve the action and mark it implemented to simulate recording a manual ad account change.
+3. Upload [demo_experiment_followup.csv](demo_experiment_followup.csv) with **2026-12-22** through **2027-01-04** as the window and **2027-01-11** as the data cutoff. The CSV is synthetic and uses the same four campaign names as the built-in demo.
+4. Compare the historical split estimate, saved forecast and observed results. Record **Continue**, **Adjust**, or **Stop**, explain the decision, then download the plan PDF.
+
+The experiment keeps its original forecast even if you upload a different dashboard report. Follow-ups use the experiment's conversion lag and match campaign names exactly. Missing and extra campaigns, a different window length, and spend differences above 10% are flagged. Observed figures use only matched campaigns and are descriptive. The demo runs locally without AI credentials or a Google Ads connection.
+
 Run `node --test test_optimizer.js` for the allocation tests using Node.js 22+.
 
 ### Demo walkthrough

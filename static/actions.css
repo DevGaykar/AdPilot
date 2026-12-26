@@ -25,6 +25,10 @@
 .ai-action p {
   font-size: var(--caption);
 }
+.save-strip a {
+  display: inline;
+  text-decoration: underline;
+}
 #plan-error {
   color: var(--danger);
 }
@@ -153,6 +157,54 @@
 .decision-history {
   padding-top: var(--space-3);
   border-top: 1px solid var(--line);
+}
+.experiment-card {
+  margin-bottom: var(--gutter);
+}
+.experiment-card .row {
+  flex-wrap: wrap;
+}
+.experiment-card p,
+.experiment-card th[scope="row"] {
+  overflow-wrap: anywhere;
+}
+.experiment-table {
+  margin-top: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.experiment-table th[scope="row"] {
+  white-space: normal;
+  background: var(--surface);
+}
+.experiment-table tbody th {
+  min-width: 8ch;
+}
+.experiment-observed,
+.experiment-form {
+  margin-top: var(--space-4);
+}
+.experiment-warnings {
+  color: var(--warning);
+  background: var(--warning-bg);
+  padding: var(--space-3) var(--space-6);
+  border-radius: var(--radius-control);
+}
+.experiment-dates {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+}
+.experiment-form button {
+  margin-top: var(--space-3);
+}
+@media (max-width: 640px) {
+  .experiment-table :is(th, td) {
+    padding: var(--space-2);
+  }
+  .experiment-table thead th {
+    white-space: normal;
+  }
 }
 #task-details {
   overflow-wrap: anywhere;

@@ -10,4 +10,5 @@ client_secret*.json
 google-ads.yaml
 *.csv
 !demo.csv
+!demo_experiment_followup.csv
 .pytest_cache/

@@ -6,10 +6,12 @@ from pathlib import Path
 from typing import Literal
 
 import actions
+import experiments
 import google_ads
 import reports
 
-from fastapi import FastAPI, HTTPException, Query, UploadFile
+from fastapi import FastAPI, Form, HTTPException, Query, UploadFile
+from pydantic import ValidationError
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -163,6 +165,52 @@ def create_plan(file: UploadFile, kind: Literal["campaigns", "terms"], as_of: da
     else:
         snapshot = report(raw, as_of, target, lag)
     return actions.save(kind, raw, file.filename or kind, as_of, target, lag, snapshot)
+
+
+@app.post("/api/v1/experiments")
+def save_experiment(file: UploadFile, scenario: str = Form(..., max_length=2_000_000)):
+    try:
+        plan = reports.Simulation.model_validate_json(scenario)
+    except ValidationError as error:
+        raise HTTPException(422, "Choose a valid, balanced Budget Lab scenario.") from error
+    target = Decimal(str(plan.target))
+    if not Decimal(0) < target <= 100_000_000:
+        raise HTTPException(422, "Enter a valid target CPA.")
+    raw = read_upload(file)
+    snapshot = parse_csv(raw, CAMPAIGN_FIELDS, performance, plan.cutoff, plan.lag)
+    frozen = experiments.freeze(plan, snapshot)
+    title = "Budget experiment · " + (file.filename or "Campaign report")
+    return actions.save("campaigns", raw, title, plan.cutoff, target, plan.lag, snapshot, frozen)
+
+
+@app.post("/api/v1/experiments/{report_id}/followup")
+def follow_up(report_id: int, file: UploadFile, details: str = Form(..., max_length=4000)):
+    try:
+        follow = experiments.FollowUp.model_validate_json(details)
+    except ValidationError as error:
+        raise HTTPException(422, "Enter valid follow-up dates and a decision.") from error
+    plan = actions.read(report_id)
+    if "experiment" not in plan:
+        raise HTTPException(404, "Experiment not found")
+    if not date.fromisoformat(plan["cutoff"]) < follow.start <= follow.end <= follow.cutoff:
+        raise HTTPException(422, "Use a follow-up window after the saved report cutoff.")
+    if (follow.cutoff - follow.end).days < plan["lag"]:
+        raise HTTPException(422, "Wait for the saved conversion lag after the follow-up end date.")
+
+    def window(rows):
+        snapshot = performance(rows, date.max)
+        if snapshot["daily"][0]["day"] < follow.start or snapshot["daily"][-1]["day"] > follow.end:
+            raise HTTPException(422, "Every CSV row must be inside the follow-up window.")
+        return snapshot
+
+    snapshot = parse_csv(read_upload(file), CAMPAIGN_FIELDS, window)
+    result = experiments.compare(plan["experiment"], follow, snapshot, (file.filename or "Follow-up")[:140])
+    return actions.record_experiment(report_id, follow.version, result)
+
+
+@app.patch("/api/v1/experiments/{report_id}/decision")
+def experiment_decision(report_id: int, change: experiments.ExperimentDecision):
+    return actions.decide_experiment(report_id, change.version, change.decision, change.note)
 
 
 @app.get("/api/v1/campaigns/demo")

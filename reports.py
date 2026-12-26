@@ -300,6 +300,45 @@ def budget(doc, plan):
                   "Estimates assume diminishing returns and are not guaranteed.")
 
 
+def experiment_comparison(doc, plan):
+    experiment = plan["experiment"]
+    follow = experiment["followup"]
+    observed = follow["totals"] if follow else {}
+    doc.page()
+    doc.heading("Forecast and follow-up")
+    doc.paragraph(f"Baseline data {experiment['baseline_start']} to {experiment['baseline_end']}. "
+                  f"Objective: {experiment['goal'].upper()}, change cap: {experiment['limit']}%. "
+                  "Estimates assume diminishing returns. Observed results do not establish causation.")
+    before = [experiment["budget"], *experiment["before"]]
+    after = [experiment["budget"], *experiment["after"]]
+    doc.table(
+        "Budget experiment comparison", ["Metric", "Historical split", "Scenario forecast", "Observed"],
+        ([label, number(a, unit), number(b, unit), number(observed.get(key), unit)]
+         for (label, key, unit), a, b in zip(
+             [("Spend (INR)", "cost_inr", ""), ("Conversions", "conversions", ""),
+              ("CPA (INR)", "cpa_inr", ""), ("ROAS", "roas", "x")], before, after)),
+        [135, 128, 132, 128],
+    )
+    actual = {row["campaign"]: row["cost_inr"] for row in follow["campaigns"]} if follow else {}
+    doc.table("Saved allocations (INR)", ["Campaign", "Historical split", "Proposed", "Observed"],
+              ([row["campaign"], number(row["baseline"]), number(row["proposed"]),
+                number(actual.get(row["campaign"]))] for row in experiment["rows"]),
+              [208, 105, 105, 105])
+    if follow:
+        doc.heading("Follow-up evidence")
+        doc.paragraph(f"{follow['source']} | {follow['start']} to {follow['end']} | As of {follow['cutoff']}")
+        if follow["note"]:
+            doc.paragraph(follow["note"])
+        for warning in follow["warnings"]:
+            doc.paragraph(warning)
+        if follow.get("decision"):
+            doc.paragraph(f"Recorded decision: {follow['decision'].capitalize()}. {follow['decision_note']}", INK)
+    doc.heading("Experiment history")
+    for event in reversed(plan["tasks"][0]["history"]):
+        doc.ensure(42)
+        doc.paragraph(f"{event['created']} UTC | {event['event'].capitalize()} | {event['note']}")
+
+
 def render(kind, data, source, cutoff, lag, target, *, mature=None, plan=None):
     titles = {"terms": "Search term audit", "campaigns": "Campaign performance", "budget": "Budget scenario"}
     with RENDER_LOCK:
@@ -311,6 +350,8 @@ def render(kind, data, source, cutoff, lag, target, *, mature=None, plan=None):
         else:
             campaign(doc, data, mature or data, target)
         if plan:
+            if "experiment" in plan:
+                experiment_comparison(doc, plan)
             decisions(doc, plan)
         return doc.finish()
 

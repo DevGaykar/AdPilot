@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS events(
  id INTEGER PRIMARY KEY, task INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
  event TEXT, note TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS event_task ON events(task);
+CREATE TABLE IF NOT EXISTS experiments(
+ report INTEGER PRIMARY KEY REFERENCES reports(id) ON DELETE CASCADE,
+ scenario TEXT NOT NULL, followup TEXT);
 """
 FIELDS = "id,title,kind,cutoff,target,lag,created"
 
@@ -81,9 +84,10 @@ def recommendations(kind, snapshot, target):
                            risk="Promotions or weekday patterns can explain a spike.")
 
 
-def save(kind, raw, title, cutoff, target, lag, snapshot):
+def save(kind, raw, title, cutoff, target, lag, snapshot, experiment=None):
     config = [kind, str(cutoff), str(target.normalize()), lag]
-    digest = hashlib.sha256(json.dumps(config).encode() + raw).hexdigest()
+    identity = config if experiment is None else [*config, "experiment", experiment]
+    digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode() + raw).hexdigest()
     with connect(True) as db:
         existing = db.execute("SELECT id FROM reports WHERE fingerprint=?", (digest,)).fetchone()
         if existing:
@@ -91,7 +95,21 @@ def save(kind, raw, title, cutoff, target, lag, snapshot):
         report_id = db.execute(
             "INSERT INTO reports(fingerprint,title,kind,cutoff,target,lag,snapshot) VALUES(?,?,?,?,?,?,?)",
             (digest, title[:140], *config[:2], str(target), lag, json.dumps(snapshot, default=str))).lastrowid
-        for task in recommendations(kind, snapshot, target):
+        if experiment is not None:
+            db.execute("INSERT INTO experiments(report,scenario) VALUES(?,?)",
+                       (report_id, json.dumps(experiment)))
+            tasks = [dict(
+                campaign="Scenario campaigns", title="Test budget allocation", priority="Medium",
+                spend=snapshot["totals"]["cost_inr"], clicks=snapshot["totals"]["clicks"],
+                conversions=snapshot["totals"]["conversions"],
+                instruction=f"Apply the saved allocation as a controlled {experiment['baseline_days']}-day test "
+                            "after the report cutoff. Keep other settings stable. After the conversion lag, "
+                            f"stop or revise the test if CPA exceeds INR {target} at comparable spend.",
+                risk="Agree on a stop condition before making changes, and review results after the conversion lag.",
+            )]
+        else:
+            tasks = recommendations(kind, snapshot, target)
+        for task in tasks:
             instruction = task.pop("instruction")
             task_id = db.execute("INSERT INTO tasks(report,details,instruction) VALUES(?,?,?)",
                                  (report_id, json.dumps(task, default=str), instruction)).lastrowid
@@ -129,6 +147,11 @@ def load_plan(report_id: int):
             by_id[event["task"]]["history"].append(dict(event))
         tasks.sort(key=lambda t: (["High", "Medium", "Low"].index(t["priority"]), -Decimal(t["spend"])))
         result = dict(report, tasks=tasks)
+        experiment = db.execute("SELECT scenario,followup FROM experiments WHERE report=?",
+                                (report_id,)).fetchone()
+        if experiment:
+            result["experiment"] = json.loads(experiment["scenario"])
+            result["experiment"]["followup"] = json.loads(experiment["followup"]) if experiment["followup"] else None
         data = json.loads(result.pop("snapshot"))
         if report["kind"] == "campaigns":
             total = Decimal(data["totals"]["cost_inr"])
@@ -215,6 +238,9 @@ def update(task_id: int, change: Change):
         advice = review(existing)
     with connect(True) as db:
         row = lookup(db, task_id, change.version)
+        if event == "measure" and db.execute("SELECT 1 FROM experiments WHERE report=?",
+                                             (row["report"],)).fetchone():
+            raise HTTPException(422, "Upload a campaign follow-up for this experiment.")
         status = row["status"]
         instruction, outcome = row["instruction"], row["outcome"]
         if event == "review":
@@ -239,6 +265,40 @@ def update(task_id: int, change: Change):
                    (status, instruction, outcome, advice, task_id))
         db.execute("INSERT INTO events(task,event,note) VALUES(?,?,?)", (task_id, event, note))
         return {"status": status}
+
+
+def record_experiment(report_id, version, result):
+    with connect(True) as db:
+        row = db.execute("SELECT t.id,t.status,t.version FROM tasks t JOIN experiments e "
+                         "ON e.report=t.report WHERE e.report=?", (report_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Experiment not found")
+        if row["version"] != version or row["status"] not in ("implemented", "measured"):
+            raise HTTPException(409, "Reload the experiment and mark it implemented before uploading results.")
+        db.execute("UPDATE experiments SET followup=? WHERE report=?",
+                   (json.dumps(result, default=str), report_id))
+        db.execute("UPDATE tasks SET status='measured',version=version+1 WHERE id=?", (row["id"],))
+        note = f"{result['start']} to {result['end']} · {result['source']}. {result['note']}"
+        db.execute("INSERT INTO events(task,event,note) VALUES(?,?,?)", (row["id"], "measure", note))
+        return {"status": "measured"}
+
+
+def decide_experiment(report_id, version, decision, note):
+    with connect(True) as db:
+        row = db.execute("SELECT t.id,t.version,e.followup FROM tasks t JOIN experiments e "
+                         "ON e.report=t.report WHERE e.report=?", (report_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Experiment not found")
+        if not row["followup"] or row["version"] != version:
+            raise HTTPException(409, "Reload the experiment and verify the follow-up before deciding.")
+        result = json.loads(row["followup"])
+        result["decision"] = decision
+        result["decision_note"] = note
+        db.execute("UPDATE experiments SET followup=? WHERE report=?", (json.dumps(result), report_id))
+        db.execute("UPDATE tasks SET version=version+1 WHERE id=?", (row["id"],))
+        db.execute("INSERT INTO events(task,event,note) VALUES(?,?,?)",
+                   (row["id"], "decision", f"{decision.capitalize()}. {note}"))
+        return {"decision": decision}
 
 
 @router.get("/{report_id}/export")

@@ -23,7 +23,9 @@ async function simulator(c) {
  <div id="scenario">
  <section class="card scenario-review" aria-labelledby="scenario-heading">
  <div class="row"><div><h2 id="scenario-heading">Scenario comparison</h2>
- <p id="scenario-context"></p></div></div>
+ <p id="scenario-context"></p></div>
+ <button type="button" id="save-experiment" class="primary">Save experiment</button></div>
+ <p id="experiment-feedback" role="status"></p>
  <div class="outcomes" id="outcomes" aria-live="polite"></div>
  <div class="row scenario-next">
  <div><h3>How to test this plan</h3><p id="summary" role="status"></p></div>
@@ -150,6 +152,34 @@ async function simulator(c) {
       $("risk").onchange =
       $("opt").onclick =
         build;
+    const saveButton = $("save-experiment");
+    saveButton.onclick = async () => {
+      const active = c.activePlan;
+      if (!active || saveButton.disabled) return;
+      const feedback = $("experiment-feedback");
+      saveButton.disabled = true;
+      feedback.textContent = "Saving the current allocation and forecast…";
+      const form = new FormData();
+      form.append("file", c.file);
+      form.append("scenario", JSON.stringify({
+        source: reportSource(c), cutoff: c.as_of, target: Number(c.target), lag: Number(c.lag),
+        goal: active.goal, limit: active.limit, rows: active.rows,
+        before: active.before, after: active.after,
+      }));
+      try {
+        const response = await fetch("/api/v1/experiments", { method: "POST", body: form });
+        const data = await response.json();
+        if (!response.ok) throw Error(typeof data.detail === "string" ? data.detail : "Could not save the experiment.");
+        if (!host.isConnected) return;
+        requestedActionPlan = data.id;
+        location.hash = "actions";
+        reportFeedback("Budget experiment saved for review.");
+      } catch (error) {
+        feedback.textContent = error.message;
+      } finally {
+        saveButton.disabled = false;
+      }
+    };
     $("download").onclick = () => {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(

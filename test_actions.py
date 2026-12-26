@@ -1,4 +1,5 @@
 import csv
+import json
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -32,6 +33,61 @@ class ActionTest(unittest.TestCase):
         if status == 200:
             task["version"] += 1
         return response.json()
+
+    def test_budget_experiment_forecast_and_followup(self):
+        scenario = dict(source="Demo", cutoff="2026-12-26", lag=7, target=300,
+                        goal="conversions", limit=25, before=[0, None, 0], after=[0, None, 0],
+                        rows=[dict(campaign=name, baseline=amount, proposed=amount)
+                              for name, amount in [("Running Shoes", 2000), ("Brand", 1000), ("New Arrivals", 0)]])
+        def save():
+            return self.client.post("/api/v1/experiments", files={"file": SAMPLE},
+                                    data={"scenario": json.dumps(scenario)})
+        response = save()
+        self.assertEqual(response.status_code, 200, response.text)
+        plan_id = response.json()["id"]
+        path = f"{API}/{plan_id}"
+        self.assertNotEqual(self.save(), path)
+        self.assertEqual(save().json()["id"], plan_id)
+        scenario["rows"][0]["baseline"] += 1
+        scenario["rows"][0]["proposed"] += 1
+        scenario["rows"][1]["baseline"] -= 1
+        scenario["rows"][1]["proposed"] -= 1
+        self.assertEqual(save().status_code, 422)
+        plan = self.client.get(path).json()
+        self.assertEqual(plan["experiment"]["after"], [10, 300, 4])
+        task = plan["tasks"][0]
+        def upload(version, cutoff="2027-01-08", name="Brand", day="2027-01-01"):
+            sample = SAMPLE.splitlines()[0] + bytes([10]) + f"{day},{name},100,30,1500,10,6000".encode()
+            return self.client.post(f"/api/v1/experiments/{plan_id}/followup", files={"file": sample},
+                                    data={"details": json.dumps(dict(
+                                        start="2027-01-01", end="2027-01-01", cutoff=cutoff,
+                                        version=version, note="Comparable tracking"))})
+        self.assertEqual(upload(0).status_code, 409)
+        self.change(task, "approve")
+        self.change(task, "implement")
+        self.change(task, "measure", 422, through="2027-01-08", spend=1500, conversions=10)
+        self.assertEqual(upload(2, "2027-01-07").status_code, 422)
+        self.assertEqual(upload(2, name="Unknown").status_code, 422)
+        self.assertEqual(upload(2, day="2026-12-31").status_code, 422)
+        self.assertEqual(upload(2).status_code, 200)
+        self.assertEqual(upload(2).status_code, 409)
+        follow = self.client.get(path).json()["experiment"]["followup"]
+        self.assertEqual(follow["totals"]["cpa_inr"], "150.00")
+        self.assertEqual(follow["missing"], ["New Arrivals", "Running Shoes"])
+        self.assertEqual(len(follow["warnings"]), 3)
+        response = self.client.patch(f"/api/v1/experiments/{plan_id}/decision",
+                                     json=dict(version=3, decision="adjust", note="Expand coverage"))
+        self.assertEqual(response.status_code, 200)
+        restored = TestClient(app).get(path).json()["experiment"]
+        self.assertEqual(restored["after"], [10, 300, 4])
+        self.assertEqual(restored["followup"]["decision"], "adjust")
+        self.assertEqual(upload(4).status_code, 200)
+        restored = self.client.get(path).json()
+        self.assertNotIn("decision", restored["experiment"]["followup"])
+        self.assertTrue(any(event["event"] == "decision" for event in restored["tasks"][0]["history"]))
+        self.client.delete(path)
+        with actions.connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM experiments").fetchone()[0], 0)
 
     def test_persistence_decisions_and_export(self):
         path = self.save()
